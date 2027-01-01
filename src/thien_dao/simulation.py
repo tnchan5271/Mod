@@ -23,10 +23,15 @@ from .models import (
     Goal,
     Memory,
     Order,
+    PersonalContract,
+    PersonalLegacy,
+    Favor,
+    SocialRole,
     Sect,
     TanTu,
     Territory,
     War,
+    WorldEvent,
 )
 
 
@@ -55,6 +60,10 @@ class Simulation:
         self.territories: dict[str, Territory] = {}
         self.factions: dict[str, Faction] = {}
         self.wars: dict[str, War] = {}
+        self.personal_contracts: dict[str, PersonalContract] = {}
+        self.favors: dict[str, Favor] = {}
+        self.world_events: dict[str, WorldEvent] = {}
+        self.legacies: dict[str, PersonalLegacy] = {}
         self.intelligence: dict[str, dict[str, dict[str, Any]]] = {}
 
     def _score(self, character: Character, issue: str) -> float:
@@ -91,6 +100,386 @@ class Simulation:
                 "summary": summary,
             }
         )
+
+    def _get_active_character(self, character_id: str) -> Character:
+        character = self.characters.get(character_id)
+        if character is None:
+            raise KeyError(character_id)
+        if not character.alive or not character.is_active(self.year):
+            raise ValueError("Character is not active")
+        return character
+
+    def add_social_role(
+        self,
+        character_id: str,
+        kind: str,
+        organization_id: str | None = None,
+        terms: dict[str, Any] | None = None,
+        duration_years: int | None = None,
+    ) -> SocialRole:
+        character = self._get_active_character(character_id)
+        if not isinstance(kind, str) or not kind:
+            raise ValueError("Social role kind cannot be empty")
+        if terms is not None and not isinstance(terms, dict):
+            raise ValueError("Social role terms must be a dictionary")
+        if duration_years is not None and (
+            not isinstance(duration_years, int)
+            or isinstance(duration_years, bool)
+            or duration_years <= 0
+        ):
+            raise ValueError("Social role duration must be a positive integer")
+        role = SocialRole(
+            id=f"role_{character_id}_{len(character.social_roles)}",
+            kind=kind,
+            organization_id=organization_id,
+            terms=deepcopy(terms or {}),
+            since_year=self.year,
+            expires_year=(
+                self.year + duration_years if duration_years is not None else None
+            ),
+        )
+        character.social_roles.append(role)
+        self.record_history(
+            "social_role_added", character_id, f"{character.name} gained {kind}"
+        )
+        return role
+
+    def update_social_roles(self) -> None:
+        for character in self.characters.values():
+            for role in character.social_roles:
+                if (
+                    not role.active
+                    or role.expires_year is None
+                    or self.year < role.expires_year
+                ):
+                    continue
+                role.active = False
+                for contract in self.personal_contracts.values():
+                    if contract.status == "active" and contract.role_id == role.id:
+                        contract.status = "expired"
+                self.record_history(
+                    "social_role_expired",
+                    character.id,
+                    f"{character.name} ended {role.kind}",
+                )
+
+    def offer_personal_contract(
+        self,
+        patron_id: str,
+        client_id: str,
+        kind: str,
+        duration_years: int,
+        terms: dict[str, Any] | None = None,
+    ) -> PersonalContract:
+        patron = self._get_active_character(patron_id)
+        client = self._get_active_character(client_id)
+        if patron_id == client_id:
+            raise ValueError("A character cannot contract with themselves")
+        if not isinstance(kind, str) or not kind:
+            raise ValueError("Personal contract kind cannot be empty")
+        if terms is not None and not isinstance(terms, dict):
+            raise ValueError("Personal contract terms must be a dictionary")
+        if (
+            not isinstance(duration_years, int)
+            or isinstance(duration_years, bool)
+            or duration_years <= 0
+        ):
+            raise ValueError("Contract duration must be a positive integer")
+        contract = PersonalContract(
+            id=f"personal_contract_{len(self.personal_contracts)}",
+            patron_id=patron_id,
+            client_id=client_id,
+            kind=kind,
+            start_year=self.year,
+            duration_years=duration_years,
+            terms=deepcopy(terms or {}),
+        )
+        self.personal_contracts[contract.id] = contract
+        self.record_history(
+            "personal_contract_offered",
+            patron_id,
+            f"{patron.name} offered {kind} to {client.name}",
+        )
+        return contract
+
+    def renegotiate_personal_contract(
+        self, contract_id: str, patron_id: str, terms: dict[str, Any]
+    ) -> PersonalContract:
+        contract = self.personal_contracts.get(contract_id)
+        if contract is None:
+            raise KeyError(contract_id)
+        if patron_id != contract.patron_id:
+            raise ValueError("Only the patron can renegotiate this contract")
+        if contract.status != "offered":
+            raise ValueError("Personal contract is not pending")
+        if not isinstance(terms, dict) or not terms:
+            raise ValueError("Renegotiation terms cannot be empty")
+        patron = self._get_active_character(patron_id)
+        contract.terms.update(deepcopy(terms))
+        self.record_history(
+            "personal_contract_renegotiated",
+            patron_id,
+            f"{patron.name} renegotiated {contract.kind}",
+        )
+        return contract
+
+    def respond_personal_contract(
+        self,
+        contract_id: str,
+        character_id: str,
+        decision: str,
+    ) -> dict[str, Any]:
+        contract = self.personal_contracts.get(contract_id)
+        if contract is None:
+            raise KeyError(contract_id)
+        if character_id != contract.client_id:
+            raise ValueError("Only the client can respond to this contract")
+        if contract.status != "offered":
+            raise ValueError("Personal contract is not pending")
+        client = self._get_active_character(character_id)
+        if decision not in {"accept", "reject"}:
+            raise ValueError("Decision must be accept or reject")
+        if decision == "reject":
+            contract.status = "rejected"
+            self.record_history(
+                "personal_contract_rejected",
+                character_id,
+                f"{client.name} rejected {contract.kind}",
+            )
+            return {"status": contract.status, "contract_id": contract_id}
+        contract.status = "active"
+        role = self.add_social_role(
+            character_id,
+            contract.kind,
+            contract.patron_id,
+            contract.terms,
+            duration_years=contract.duration_years,
+        )
+        contract.role_id = role.id
+        patron = self.characters[contract.patron_id]
+        self.record_history(
+            "personal_contract_accepted",
+            character_id,
+            f"{client.name} accepted {contract.kind} from {patron.name}",
+        )
+        self.record_world_event(
+            "personal_contract",
+            f"{client.name} accepted {contract.kind} with {patron.name}",
+            actor_ids=[contract.patron_id, character_id],
+            public=False,
+        )
+        return {
+            "status": contract.status,
+            "contract_id": contract_id,
+            "role_id": role.id,
+        }
+
+    def record_favor(
+        self,
+        creditor_id: str,
+        debtor_id: str,
+        kind: str,
+        weight: int = 1,
+    ) -> Favor:
+        creditor = self._get_active_character(creditor_id)
+        debtor = self._get_active_character(debtor_id)
+        if creditor_id == debtor_id:
+            raise ValueError("A character cannot owe a favor to themselves")
+        if not isinstance(kind, str) or not kind:
+            raise ValueError("Favor kind cannot be empty")
+        if not isinstance(weight, int) or isinstance(weight, bool) or weight <= 0:
+            raise ValueError("Favor weight must be a positive integer")
+        favor = Favor(
+            id=f"favor_{len(self.favors)}",
+            creditor_id=creditor_id,
+            debtor_id=debtor_id,
+            kind=kind,
+            weight=weight,
+            year=self.year,
+        )
+        self.favors[favor.id] = favor
+        self.record_history(
+            "favor_recorded",
+            creditor_id,
+            f"{creditor.name} recorded {kind} favor for {debtor.name}",
+        )
+        return favor
+
+    def respond_favor(
+        self, favor_id: str, character_id: str, decision: str
+    ) -> dict[str, Any]:
+        favor = self.favors.get(favor_id)
+        if favor is None:
+            raise KeyError(favor_id)
+        if character_id != favor.debtor_id:
+            raise ValueError("Only the debtor can respond to this favor")
+        if favor.status != "open":
+            raise ValueError("Favor is not pending")
+        if decision not in {"accept", "decline"}:
+            raise ValueError("Decision must be accept or decline")
+        debtor = self._get_active_character(character_id)
+        creditor = self.characters.get(favor.creditor_id)
+        if creditor is None:
+            raise KeyError(favor.creditor_id)
+        reason = "accepted" if decision == "accept" else "refused"
+        if decision == "accept":
+            capacity = debtor.power.get("relationships", 0) + debtor.administration // 2
+            if capacity < favor.weight * 10:
+                favor.status = "declined"
+                decision = "declined"
+                reason = "capacity"
+                debtor.grievance = _clamp(debtor.grievance + 1)
+            else:
+                favor.status = "fulfilled"
+                debtor.grievance = _clamp(debtor.grievance + favor.weight * 2)
+                creditor.satisfaction = _clamp(creditor.satisfaction + 3)
+        else:
+            favor.status = "declined"
+            decision = "declined"
+            debtor.grievance = _clamp(debtor.grievance + 1)
+        self.record_history(
+            f"favor_{favor.status}",
+            character_id,
+            f"{debtor.name} {decision} {favor.kind} favor",
+        )
+        return {
+            "status": favor.status,
+            "decision": decision,
+            "reason": reason,
+        }
+
+    def record_world_event(
+        self,
+        kind: str,
+        summary: str,
+        actor_ids: list[str] | None = None,
+        public: bool = True,
+    ) -> WorldEvent:
+        if not isinstance(kind, str) or not kind:
+            raise ValueError("World event kind cannot be empty")
+        if not isinstance(summary, str) or not summary:
+            raise ValueError("World event summary cannot be empty")
+        event = WorldEvent(
+            id=f"world_event_{len(self.world_events)}",
+            year=self.year,
+            kind=kind,
+            summary=summary,
+            actor_ids=list(actor_ids or []),
+            public=public,
+        )
+        self.world_events[event.id] = event
+        return event
+
+    def world_feed(self, character_id: str | None = None) -> list[dict[str, Any]]:
+        if character_id is None:
+            return [asdict(event) for event in self.world_events.values()]
+        character = self.characters.get(character_id)
+        if character is None:
+            raise KeyError(character_id)
+        organizations = {
+            role.organization_id
+            for role in character.social_roles
+            if role.active and role.organization_id is not None
+        }
+        if character.affiliation != "tan_tu":
+            organizations.add(self.sect.id)
+        if character.clan_id:
+            organizations.add(character.clan_id)
+        if character.faction_id:
+            organizations.add(character.faction_id)
+        visible = []
+        for event in self.world_events.values():
+            if (
+                event.public
+                or character_id in event.actor_ids
+                or any(actor in organizations for actor in event.actor_ids)
+            ):
+                visible.append(asdict(event))
+        return visible
+
+    def update_world_events(self) -> None:
+        if self.year % 10 != 0:
+            return
+        active_wars = sum(
+            1 for war in self.wars.values() if war.status == "active"
+        )
+        self.record_world_event(
+            "world_pulse",
+            f"Năm {self.year}: {self.sect.name} ở giai đoạn {self.sect.stage}; "
+            f"{active_wars} chiến tranh đang diễn ra.",
+            actor_ids=[self.sect.master_id],
+            public=True,
+        )
+
+    def leave_legacy(
+        self,
+        owner_id: str,
+        kind: str,
+        target_id: str | None = None,
+        terms: dict[str, Any] | None = None,
+    ) -> PersonalLegacy:
+        owner = self.characters.get(owner_id)
+        if owner is None:
+            raise KeyError(owner_id)
+        if not isinstance(kind, str) or not kind:
+            raise ValueError("Legacy kind cannot be empty")
+        if terms is not None and not isinstance(terms, dict):
+            raise ValueError("Legacy terms must be a dictionary")
+        if target_id is not None and target_id not in self.characters:
+            raise KeyError(target_id)
+        legacy = PersonalLegacy(
+            id=f"legacy_{len(self.legacies)}",
+            owner_id=owner_id,
+            kind=kind,
+            target_id=target_id,
+            terms=deepcopy(terms or {}),
+            year=self.year,
+        )
+        self.legacies[legacy.id] = legacy
+        self.record_history(
+            "legacy_left", owner_id, f"{owner.name} left {kind} legacy"
+        )
+        actor_ids = [owner_id] + ([target_id] if target_id else [])
+        self.record_world_event(
+            "legacy_left",
+            f"{owner.name} để lại di sản {kind}",
+            actor_ids=actor_ids,
+            public=False,
+        )
+        return legacy
+
+    def claim_legacy(self, legacy_id: str, character_id: str) -> dict[str, Any]:
+        legacy = self.legacies.get(legacy_id)
+        if legacy is None:
+            raise KeyError(legacy_id)
+        character = self._get_active_character(character_id)
+        if legacy.status != "open":
+            raise ValueError("Legacy is not available")
+        if legacy.target_id is not None and legacy.target_id != character_id:
+            raise ValueError("This legacy has a designated heir")
+        owner = self.characters.get(legacy.owner_id)
+        if owner is None:
+            raise KeyError(legacy.owner_id)
+        if owner.alive:
+            raise ValueError("Legacy can only be claimed after the owner dies")
+        legacy.status = "claimed"
+        legacy.claimed_by = character_id
+        self.record_history(
+            "legacy_claimed",
+            character_id,
+            f"{character.name} claimed {legacy.kind} legacy",
+        )
+        self.record_world_event(
+            "legacy_claimed",
+            f"{character.name} tiếp nhận di sản của {owner.name}",
+            actor_ids=[owner.id, character_id],
+            public=False,
+        )
+        return {
+            "status": legacy.status,
+            "legacy_id": legacy_id,
+            "claimed_by": character_id,
+        }
 
     def transact(self, amount: int, description: str, actor_id: str = "system") -> None:
         new_balance = self.sect.treasury + amount
@@ -1530,6 +1919,12 @@ class Simulation:
                 self.sect.master_id,
                 f"{previous_stage} -> {new_stage}",
             )
+            self.record_world_event(
+                "lifecycle_changed",
+                f"{self.sect.name}: {previous_stage} -> {new_stage}",
+                actor_ids=[self.sect.master_id],
+                public=True,
+            )
         return {
             "stage": self.sect.stage,
             "vitality": self.sect.vitality,
@@ -1550,6 +1945,7 @@ class Simulation:
                 and self.year >= character.secluded_until
             ):
                 self.exit_seclusion(character.id)
+        self.update_social_roles()
         self.update_territories()
         self.produce()
         self.collect_tribute()
@@ -1557,6 +1953,7 @@ class Simulation:
         self.update_orders()
         self.update_politics()
         self.update_lifecycle()
+        self.update_world_events()
 
     def run_years(self, years: int) -> Simulation:
         if years < 0:
@@ -1602,6 +1999,21 @@ class Simulation:
             "wars": {
                 war_id: asdict(war) for war_id, war in self.wars.items()
             },
+            "personal_contracts": {
+                contract_id: asdict(contract)
+                for contract_id, contract in self.personal_contracts.items()
+            },
+            "favors": {
+                favor_id: asdict(favor) for favor_id, favor in self.favors.items()
+            },
+            "world_events": {
+                event_id: asdict(event)
+                for event_id, event in self.world_events.items()
+            },
+            "legacies": {
+                legacy_id: asdict(legacy)
+                for legacy_id, legacy in self.legacies.items()
+            },
             "intelligence": deepcopy(self.intelligence),
             "random_state": self.random.getstate(),
         }
@@ -1616,6 +2028,9 @@ class Simulation:
                 Memory(**memory) for memory in values.get("memories", [])
             ]
             values["goals"] = [Goal(**goal) for goal in values.get("goals", [])]
+            values["social_roles"] = [
+                SocialRole(**role) for role in values.get("social_roles", [])
+            ]
             simulation.characters[character_id] = Character(**values)
         simulation.branches = {
             branch_id: Branch(**raw)
@@ -1646,6 +2061,22 @@ class Simulation:
         }
         simulation.wars = {
             war_id: War(**raw) for war_id, raw in data.get("wars", {}).items()
+        }
+        simulation.personal_contracts = {
+            contract_id: PersonalContract(**raw)
+            for contract_id, raw in data.get("personal_contracts", {}).items()
+        }
+        simulation.favors = {
+            favor_id: Favor(**raw)
+            for favor_id, raw in data.get("favors", {}).items()
+        }
+        simulation.world_events = {
+            event_id: WorldEvent(**raw)
+            for event_id, raw in data.get("world_events", {}).items()
+        }
+        simulation.legacies = {
+            legacy_id: PersonalLegacy(**raw)
+            for legacy_id, raw in data.get("legacies", {}).items()
         }
         simulation.intelligence = deepcopy(data.get("intelligence", {}))
         simulation.random.setstate(_tupleize(data["random_state"]))

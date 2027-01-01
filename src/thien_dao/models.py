@@ -123,6 +123,63 @@ class Order:
 
 
 @dataclass
+class SocialRole:
+    id: str
+    kind: str
+    organization_id: str | None = None
+    terms: dict[str, Any] = field(default_factory=dict)
+    since_year: int = 0
+    expires_year: int | None = None
+    active: bool = True
+
+
+@dataclass
+class PersonalContract:
+    id: str
+    patron_id: str
+    client_id: str
+    kind: str
+    start_year: int
+    duration_years: int
+    terms: dict[str, Any] = field(default_factory=dict)
+    status: str = "offered"
+    role_id: str | None = None
+
+
+@dataclass
+class Favor:
+    id: str
+    creditor_id: str
+    debtor_id: str
+    kind: str
+    weight: int = 1
+    year: int = 0
+    status: str = "open"
+
+
+@dataclass
+class WorldEvent:
+    id: str
+    year: int
+    kind: str
+    summary: str
+    actor_ids: list[str] = field(default_factory=list)
+    public: bool = True
+
+
+@dataclass
+class PersonalLegacy:
+    id: str
+    owner_id: str
+    kind: str
+    target_id: str | None = None
+    terms: dict[str, Any] = field(default_factory=dict)
+    year: int = 0
+    status: str = "open"
+    claimed_by: str | None = None
+
+
+@dataclass
 class Character:
     id: str
     name: str
@@ -154,6 +211,7 @@ class Character:
     memories: list[Memory] = field(default_factory=list)
     legitimacy: dict[str, int] = field(default_factory=dict)
     goals: list[Goal] = field(default_factory=list)
+    social_roles: list[SocialRole] = field(default_factory=list)
     secrets: dict[str, Any] = field(default_factory=dict)
 
     def is_active(self, year: int) -> bool:

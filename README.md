@@ -13,6 +13,7 @@ Prototype cho một lớp mod chiến lược tu tiên trên Vạn Kiếp Tu Ti�
 - Đã có mục tiêu cá nhân và ký ức NPC; hoàn thành mục tiêu tạo thay đổi thực tế về năng lực và quan hệ.
 - Đã có giải quyết xung đột tông môn–gia tộc: theo tông môn, theo gia tộc, hòa giải hoặc phản tông.
 - Đã có tán tu: affiliation độc lập, nhóm liên kết lỏng, ảnh hưởng thế giới và save/load; không chịu lệnh hoặc chính trị tông môn.
+- Đã có Foundation of Society: social role đa vai trò, personal contract, favor, world feed và personal legacy; vẫn là prototype Python.
 - Đã có ủy quyền và thu hồi quyền; quyền lãnh đạo được ủy quyền sẽ điều khiển nhiếp chính khi người chơi bế quan.
 - Đã có Order System: NPC nhận hoặc từ chối lệnh, tiến triển theo năng lực và hoàn thành tạo hiệu ứng thật.
 - Đã có lãnh địa với công trình, chuyên môn, sản xuất linh thảo và suy kiệt tài nguyên.
@@ -42,6 +43,7 @@ PYTHONPATH=src python3 examples/diplomacy.py
 PYTHONPATH=src python3 examples/lineage.py
 PYTHONPATH=src python3 examples/lifecycle.py
 PYTHONPATH=src python3 examples/tan_tu.py
+PYTHONPATH=src python3 examples/living_cultivation_world.py
 ```
 
 ## Kiểm tra Mod API v1 spike
@@ -81,12 +83,13 @@ examples/diplomacy.py       Kịch bản quà tặng, hòa bình và liên minh
 examples/lineage.py         Kịch bản Đạo Mạch và ảnh hưởng sư đồ
 examples/lifecycle.py       Kịch bản vòng đời và phục hưng thế lực
 examples/tan_tu.py          Kịch bản tán tu độc lập và nhóm liên kết lỏng
+examples/living_cultivation_world.py  Một đời tán tu với xã hội, khế ước và di sản
 ```
 
 ## Nguyên tắc thiết kế
 
 - Game gốc quản lý thực thể; Thiên Đạo quản lý quan hệ, quyền hạn và hoạt động phối hợp.
 - Chức vụ không đồng nghĩa với quyền lực thực tế.
-- Tông môn, gia tộc và đạo mạch là ba hệ thống giao thoa nhưng độc lập.
+- Tông môn, gia tộc, tán tu và đạo mạch là các hệ thống giao thoa nhưng độc lập.
 - Không tạo vật phẩm từ hư không; mọi thay đổi tài sản đi qua nhật ký giao dịch.
 - Người chơi ra chính sách và ủy quyền, không phải thao tác từng NPC.

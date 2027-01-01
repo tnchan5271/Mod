@@ -4,13 +4,32 @@
 
 **Trạng thái:** định hướng cho vertical slice; chưa khóa khi chưa hoàn tất technical spike.
 
-> Tu vi quyết định ngươi có thể sống bao lâu. Quyền lực quyết định ngươi có thể thống trị bao xa. Truyền thừa quyết định những gì còn tồn tại sau khi ngươi rời đi.
+> Tu vi quyết định ngươi có thể sống bao lâu.
+>
+> Quyền lực quyết định ngươi có thể thống trị bao xa.
+>
+> Nhân mạch quyết định ngươi có thể ảnh hưởng đến bao nhiêu người.
+>
+> Tự do quyết định ngươi có thể sống theo ý mình đến mức nào.
+>
+> Truyền thừa quyết định những gì còn tồn tại sau khi ngươi rời đi.
 
 ## 1. Tầm nhìn
 
 Thiên Đạo là một lớp mô phỏng chiến lược trên Vạn Kiếp Tu Tiên. Người chơi không chỉ phát triển một nhân vật mà xây dựng một thực thể có lịch sử, lợi ích, mâu thuẫn và khả năng tồn tại độc lập với người sáng lập.
 
 Mục tiêu không phải bê nguyên phong kiến phương Tây vào tu tiên. Một Hóa Thần sống hàng nghìn năm phải có cách hành xử khác một quốc vương phàm nhân.
+
+### Independent Playstyle Viability
+
+Mỗi hệ thống lớn phải trả lời bốn câu hỏi trước khi được coi là hoàn thiện:
+
+1. Người sở hữu thế lực sử dụng hệ thống này như thế nào?
+2. Thành viên bình thường của thế lực trải nghiệm nó ra sao?
+3. Tán tu tương tác với nó như thế nào?
+4. Nếu người chơi không tham gia, hệ thống có còn tạo ảnh hưởng đến thế giới không?
+
+Không có phong cách chơi nào bắt buộc kết thúc bằng chức chưởng môn.
 
 ## 2. Tám trụ cột
 
@@ -60,7 +79,7 @@ Các hệ thống tồn tại song song và có thể giao thoa.
 
 - **Tông môn:** sư đồ, môn quy, công pháp, chức vụ, cống hiến và phân phối tài nguyên.
 - **Gia tộc:** huyết thống, hôn nhân, huyết mạch, tổ sản, gia pháp và thừa kế.
-- **Tán tu:** tu sĩ không có master, branch hoặc clan đang hoạt động; có thể độc hành hoặc liên kết lỏng qua `TanTu`, không chịu council, order, authority hay regent của tông môn.
+- **Tán tu:** tu sĩ không có master, branch hoặc clan đang hoạt động; có thể độc hành hoặc liên kết lỏng qua `TanTu`, không chịu council, order, authority hay regent của tông môn. Họ có thể đồng thời mang nhiều `SocialRole` như danh sư, khách khanh, cung phụng hoặc đối tác mà không trở thành thuộc hạ.
 - **Đạo mạch:** huyết thống đạo pháp hình thành qua sư thừa và chân truyền.
 
 Một NPC có thể thuộc nhiều tổ chức. Khi tông môn khai chiến với gia tộc của NPC, quyết định phải xuất phát từ quan hệ, tính cách và lợi ích chứ không có một nút trung thành duy nhất.
@@ -84,6 +103,8 @@ Phân đà, phân tộc, chư hầu và thế lực phụ thuộc dùng một m�
 Khế ước có thể quy định cống nạp, nghĩa vụ quân sự, nghĩa vụ sản xuất, quyền bổ nhiệm, tuyển đệ tử, ngoại giao, khai thác, lập phân đà con và bảo hộ.
 
 Quyền sở hữu, quyền sử dụng và quyền quản lý là ba khái niệm riêng. Một trưởng lão có thể quản lý kho linh thạch mà không sở hữu số linh thạch đó.
+
+Ngoài khế ước phân đà, `PersonalContract` cho phép một cá nhân nhận vai trò khách khanh/cung phụng/đối tác với thời hạn và điều khoản riêng; patron có thể đề nghị sửa điều khoản, bên nhận có quyền chấp nhận hoặc từ chối. `Favor` ghi nhận ân nghĩa giữa hai cá nhân, không quy đổi thành tiền tệ và có thể bị từ chối khi vượt quá năng lực. `WorldEvent` ghi lại sự kiện công khai hoặc riêng tư; `world_feed` chỉ trả tin mà nhân vật có quyền tiếp cận. `PersonalLegacy` cho phép để lại công pháp, tài sản hoặc di nguyện và chỉ được tiếp nhận sau khi chủ sở hữu qua đời.
 
 ## 7. Môn quy và thể chế
 
@@ -137,19 +158,30 @@ AI quản trị theo bốn cấp: người chơi đặt chiến lược, hội �
 
 Kịch bản: người chơi bổ nhiệm nhân sự, thiết lập chính sách rồi bế quan 50 năm. Khi xuất quan, kết quả phụ thuộc vào nhân sự, chính sách và biến cố thực sự xảy ra.
 
-Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách, biểu quyết hội đồng, đàm phán khế ước, phân quyền thừa kế, chính danh và kế nhiệm, mục tiêu cá nhân và ký ức NPC, xung đột tông môn–gia tộc, tán tu độc lập và nhóm liên kết lỏng, ủy quyền và nhiếp chính, hệ thống lệnh, lãnh địa và công trình, chiến tranh, tình báo, ngoại giao, Đạo Mạch và vòng đời thế lực, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
+Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách, biểu quyết hội đồng, đàm phán khế ước, phân quyền thừa kế, chính danh và kế nhiệm, mục tiêu cá nhân và ký ức NPC, xung đột tông môn–gia tộc, tán tu độc lập, social role đa vai trò, personal contract, favor, world event và personal legacy, ủy quyền và nhiếp chính, hệ thống lệnh, lãnh địa và công trình, chiến tranh, tình báo, ngoại giao, Đạo Mạch và vòng đời thế lực, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
 
-## 13. Lộ trình
+### Vertical slice đề xuất — Một đời tán tu
+
+Người chơi là một tán tu, không khai tông và không quản trị thế lực. Trong 30–100 năm, họ có thể nhận nhiều `SocialRole`, chấp nhận hoặc từ chối `PersonalContract`, tích lũy `Favor`, theo dõi `WorldEvent` và để lại `PersonalLegacy`. Thế giới vẫn tạo world pulse và thay đổi lifecycle ngay cả khi người chơi không sở hữu tông môn.
+
+## 13. Lộ trình đề xuất
+
+Đây là đề xuất thiết kế, chưa khóa và vẫn phụ thuộc kết quả P0:
 
 ```text
 P0 Technical spike
-P1 The First Hundred Years
-P2 Foundation of Power
-P3 Immortal Industry + Mountains and Rivers
-P4 Age of Conquest
-P5 Immortal Dynasties
-P6 Living World
-P7 Mandate of Heaven
+P1 The First Hundred Years / Một đời tán tu
+R2.0 Foundation of Society
+R2.1 Wandering Cultivators
+R2.2 Reputation and Favors
+R2.3 Companions and Patrons
+R2.5 Lords and Elders
+R3.0 Immortal Industry
+R3.5 Mountains and Rivers
+R4.0 Age of Conquest
+R5.0 Immortal Dynasties
+R6.0 Living World
+R7.0 Mandate of Heaven
 ```
 
 ## 14. Rủi ro lớn

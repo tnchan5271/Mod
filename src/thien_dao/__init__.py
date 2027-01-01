@@ -7,10 +7,15 @@ from .models import (
     Goal,
     Memory,
     Order,
+    PersonalContract,
+    PersonalLegacy,
+    Favor,
+    SocialRole,
     Sect,
     TanTu,
     Territory,
     War,
+    WorldEvent,
 )
 from .simulation import Simulation
 
@@ -23,10 +28,15 @@ __all__ = [
     "Goal",
     "Memory",
     "Order",
+    "PersonalContract",
+    "PersonalLegacy",
+    "Favor",
+    "SocialRole",
     "Sect",
     "TanTu",
     "Territory",
     "War",
+    "WorldEvent",
     "Simulation",
 ]
 

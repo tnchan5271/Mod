@@ -184,12 +184,15 @@ class SimulationTest(unittest.TestCase):
             loaded.tan_tu_members("tan_tu_group"), ["linh", "nguyen"]
         )
         legacy = simulation.snapshot()
-        legacy.pop("tan_tu")
+        for key in ("tan_tu", "personal_contracts", "favors", "world_events", "legacies"):
+            legacy.pop(key, None)
         for raw in legacy["characters"].values():
             raw.pop("affiliation", None)
             raw.pop("tan_tu_id", None)
+            raw.pop("social_roles", None)
         restored = Simulation.from_snapshot(legacy)
         self.assertEqual(restored.characters["player"].affiliation, "sect")
+        self.assertEqual(restored.characters["player"].social_roles, [])
         self.assertEqual(restored.tan_tu, {})
 
     def test_tan_tu_requires_leaving_existing_organization(self) -> None:
@@ -198,6 +201,102 @@ class SimulationTest(unittest.TestCase):
             simulation.register_tan_tu("ly")
         with self.assertRaises(ValueError):
             simulation.register_tan_tu("player")
+
+    def test_personal_contract_creates_and_expires_social_role(self) -> None:
+        simulation = self.make_simulation()
+        character = self.add_tan_tu(simulation, "nguyen")
+        contract = simulation.offer_personal_contract(
+            "ly", "nguyen", "khanh_khanh", 2, {"stipend": 100}
+        )
+        with self.assertRaises(ValueError):
+            simulation.renegotiate_personal_contract(
+                contract.id, "nguyen", {"stipend": 1}
+            )
+        simulation.renegotiate_personal_contract(
+            contract.id, "ly", {"stipend": 120}
+        )
+        result = simulation.respond_personal_contract(
+            contract.id, "nguyen", "accept"
+        )
+        self.assertEqual(result["status"], "active")
+        self.assertEqual(contract.terms["stipend"], 120)
+        self.assertEqual(len(character.social_roles), 1)
+        self.assertEqual(character.social_roles[0].kind, "khanh_khanh")
+        simulation.run_years(2)
+        self.assertFalse(character.social_roles[0].active)
+        self.assertEqual(contract.status, "expired")
+
+    def test_personal_contract_can_be_rejected(self) -> None:
+        simulation = self.make_simulation()
+        character = self.add_tan_tu(simulation, "nguyen")
+        contract = simulation.offer_personal_contract(
+            "ly", "nguyen", "cung_phung", 5
+        )
+        result = simulation.respond_personal_contract(
+            contract.id, "nguyen", "reject"
+        )
+        self.assertEqual(result["status"], "rejected")
+        self.assertEqual(character.social_roles, [])
+        with self.assertRaises(ValueError):
+            simulation.respond_personal_contract(contract.id, "nguyen", "accept")
+
+    def test_favor_can_be_fulfilled_or_declined(self) -> None:
+        simulation = self.make_simulation()
+        character = self.add_tan_tu(simulation, "nguyen")
+        favor = simulation.record_favor("ly", "nguyen", "on_rescue", 1)
+        accepted = simulation.respond_favor(favor.id, "nguyen", "accept")
+        self.assertEqual(accepted["status"], "fulfilled")
+        heavy = simulation.record_favor("ly", "nguyen", "on_rescue", 20)
+        declined = simulation.respond_favor(heavy.id, "nguyen", "accept")
+        self.assertEqual(declined["status"], "declined")
+        self.assertEqual(declined["reason"], "capacity")
+        with self.assertRaises(ValueError):
+            simulation.respond_favor(heavy.id, "ly", "accept")
+        self.assertEqual(character.grievance, 3)
+
+    def test_world_feed_respects_private_event_visibility(self) -> None:
+        simulation = self.make_simulation()
+        private = simulation.record_world_event(
+            "secret_meeting", "Ly meets a patron", ["ly"], public=False
+        )
+        public = simulation.record_world_event(
+            "market", "Herb prices rise", public=True
+        )
+        ly_feed = simulation.world_feed("ly")
+        tran_feed = simulation.world_feed("tran")
+        self.assertIn(private.id, {event["id"] for event in ly_feed})
+        self.assertNotIn(private.id, {event["id"] for event in tran_feed})
+        self.assertIn(public.id, {event["id"] for event in tran_feed})
+        simulation.run_years(10)
+        self.assertTrue(
+            any(
+                event["kind"] == "world_pulse"
+                for event in simulation.world_feed()
+            )
+        )
+
+    def test_personal_legacy_requires_death_and_designated_heir(self) -> None:
+        simulation = self.make_simulation()
+        owner = self.add_tan_tu(simulation, "nguyen")
+        self.add_tan_tu(simulation, "linh")
+        self.add_tan_tu(simulation, "other")
+        legacy = simulation.leave_legacy(
+            "nguyen", "doctrine", "linh", {"school": "sword"}
+        )
+        with self.assertRaises(ValueError):
+            simulation.claim_legacy(legacy.id, "linh")
+        with self.assertRaises(ValueError):
+            simulation.claim_legacy(legacy.id, "other")
+        owner.alive = False
+        result = simulation.claim_legacy(legacy.id, "linh")
+        self.assertEqual(result["status"], "claimed")
+        self.assertEqual(legacy.claimed_by, "linh")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "society_save.json"
+            simulation.save(path)
+            loaded = Simulation.load(path)
+        self.assertEqual(loaded.snapshot(), simulation.snapshot())
+        self.assertEqual(loaded.legacies[legacy.id].claimed_by, "linh")
 
     def test_influence_depends_on_issue(self) -> None:
         simulation = self.make_simulation()
