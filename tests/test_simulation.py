@@ -150,6 +150,33 @@ class SimulationTest(unittest.TestCase):
         self.assertEqual(branch.inventory["pill"], 1)
         self.assertEqual(simulation.sect.treasury, 118)
 
+    def test_policy_cap_reduces_tribute(self) -> None:
+        simulation = self.make_simulation()
+        simulation.set_policy("tribute_rate_cap", 0.1)
+        simulation.collect_tribute()
+        self.assertEqual(simulation.sect.treasury, 159)
+
+    def test_production_reserve_keeps_pills(self) -> None:
+        simulation = self.make_simulation()
+        simulation.set_policy("production_reserve", 2)
+        simulation.produce()
+        branch = simulation.branches["branch_alchemy"]
+        self.assertEqual(branch.inventory["pill"], 2)
+        self.assertEqual(simulation.sect.treasury, 112)
+
+    def test_council_can_approve_or_reject_policy(self) -> None:
+        simulation = self.make_simulation()
+        simulation.set_policy("council_approval_required", True)
+        rejected = simulation.set_policy("tribute_rate_cap", 0.2)
+        self.assertFalse(rejected["passed"])
+        self.assertNotIn("tribute_rate_cap", simulation.sect.policies)
+        ly = simulation.characters["ly"]
+        ly.loyalty["sect"] = 100
+        ly.satisfaction = 100
+        approved = simulation.set_policy("tribute_rate_cap", 0.2)
+        self.assertTrue(approved["passed"])
+        self.assertEqual(simulation.sect.policies["tribute_rate_cap"], 0.2)
+
     def test_seclusion_installs_regent_and_ends_automatically(self) -> None:
         simulation = self.make_simulation()
         simulation.seclude("player", 5)

@@ -77,6 +77,111 @@ class Simulation:
             }
         )
 
+    def _validate_policy(self, key: str, value: Any) -> None:
+        if key == "tribute_rate_cap":
+            if not isinstance(value, (int, float)) or isinstance(value, bool):
+                raise ValueError("tribute_rate_cap must be a number")
+            if not 0.0 <= float(value) <= 1.0:
+                raise ValueError("tribute_rate_cap must be between 0 and 1")
+        elif key == "production_reserve":
+            if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                raise ValueError("production_reserve must be a non-negative integer")
+        elif key == "council_approval_required":
+            if not isinstance(value, bool):
+                raise ValueError("council_approval_required must be a boolean")
+        else:
+            raise ValueError(f"Unknown policy: {key}")
+
+    def _apply_policy(self, key: str, value: Any) -> None:
+        self.sect.policies[key] = value
+
+    def set_policy(self, key: str, value: Any) -> dict[str, Any]:
+        self._validate_policy(key, value)
+        requires_vote = (
+            key != "council_approval_required"
+            and bool(self.sect.policies.get("council_approval_required", False))
+        )
+        if requires_vote:
+            result = self.council_vote(key, value)
+            if result["passed"]:
+                self._apply_policy(key, value)
+                self.record_history(
+                    "policy_changed",
+                    self.sect.master_id,
+                    f"{key} approved by council",
+                )
+            else:
+                self.record_history(
+                    "policy_rejected",
+                    self.sect.master_id,
+                    f"{key} rejected by council",
+                )
+            return result
+        self._apply_policy(key, value)
+        self.record_history(
+            "policy_changed",
+            self.sect.master_id,
+            f"{key} set directly",
+        )
+        return {"passed": True, "support": 100.0, "total": 100.0, "votes": {}}
+
+    def council_vote(self, key: str, value: Any) -> dict[str, Any]:
+        self._validate_policy(key, value)
+        voters = [
+            character
+            for character in self.characters.values()
+            if character.is_active(self.year)
+            and character.role in {"master", "elder", "branch_leader"}
+        ]
+        votes: dict[str, str] = {}
+        support_weight = 0.0
+        total_weight = 0.0
+        issue = (
+            "resource_distribution"
+            if key in {"tribute_rate_cap", "production_reserve"}
+            else "sect_leadership"
+        )
+        influence = self.influence(issue)
+        for voter in sorted(voters, key=lambda character: character.id):
+            weight = max(1.0, self._score(voter, issue) / 10)
+            score = (
+                50
+                + (voter.loyalty.get("sect", 50) - 50) // 2
+                + (voter.satisfaction - 50) // 4
+                + int(influence.get(voter.id, 0) / 10)
+            )
+            contract = (
+                self.contracts.get(voter.branch_id) if voter.branch_id else None
+            )
+            if contract is not None and key == "tribute_rate_cap":
+                score -= int(
+                    max(0.0, contract.tribute_rate - float(value)) * 100
+                )
+            elif contract is not None and key == "production_reserve":
+                score -= int(value) * 2
+            vote = "support" if score >= 55 else "oppose"
+            votes[voter.id] = vote
+            total_weight += weight
+            if vote == "support":
+                support_weight += weight
+        support = (
+            round(support_weight / total_weight * 100, 1)
+            if total_weight
+            else 0.0
+        )
+        result = {
+            "passed": total_weight > 0 and support >= 50.0,
+            "support": support,
+            "total": round(total_weight, 1),
+            "votes": votes,
+        }
+        self.record_history(
+            "council_vote",
+            self.sect.master_id,
+            f"{key} council support={support}%",
+        )
+        return result
+
     def produce(self) -> None:
         for branch in self.branches.values():
             leader = self.characters.get(branch.leader_id)
@@ -91,7 +196,9 @@ class Simulation:
             contract = self.contracts.get(branch.id)
             if contract is None:
                 continue
-            delivered = min(contract.production_obligation, branch.inventory["pill"])
+            reserve = int(self.sect.policies.get("production_reserve", 0))
+            available = max(0, branch.inventory["pill"] - reserve)
+            delivered = min(contract.production_obligation, available)
             if delivered <= 0:
                 continue
             branch.inventory["pill"] -= delivered
@@ -106,7 +213,8 @@ class Simulation:
             contract = self.contracts.get(branch.id)
             if contract is None:
                 continue
-            rate = max(0.0, min(1.0, contract.tribute_rate))
+            cap = float(self.sect.policies.get("tribute_rate_cap", 1.0))
+            rate = max(0.0, min(1.0, contract.tribute_rate, cap))
             tribute = int(branch.treasury * rate)
             if tribute <= 0:
                 continue
@@ -124,7 +232,9 @@ class Simulation:
             )
             pressure = 0
             if contract is not None:
-                pressure += int(max(0.0, contract.tribute_rate) * 40)
+                cap = float(self.sect.policies.get("tribute_rate_cap", 1.0))
+                effective_rate = min(max(0.0, contract.tribute_rate), cap)
+                pressure += int(effective_rate * 40)
                 pressure += max(0, int((0.7 - contract.autonomy) * 20))
             memory_pressure = sum(
                 memory.weight

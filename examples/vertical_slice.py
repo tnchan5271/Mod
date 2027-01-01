@@ -213,6 +213,8 @@ def build_simulation() -> Simulation:
 
 if __name__ == "__main__":
     simulation = build_simulation()
+    simulation.set_policy("tribute_rate_cap", 0.3)
+    simulation.set_policy("production_reserve", 2)
     simulation.seclude("player", 50)
     simulation.run_years(50)
     influence = simulation.influence("sect_leadership")
@@ -222,6 +224,7 @@ if __name__ == "__main__":
                 "year": simulation.year,
                 "npc_count": len(simulation.characters),
                 "treasury": simulation.sect.treasury,
+                "policies": simulation.sect.policies,
                 "master_influence_after_return": influence.get("player"),
                 "regent_after_return": simulation.sect.regent_id,
                 "history_events": len(simulation.sect.history),
