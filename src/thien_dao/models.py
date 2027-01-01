@@ -12,6 +12,8 @@ POWER_SOURCES = (
     "doctrine",
 )
 
+AFFILIATIONS = ("sect", "clan", "tan_tu")
+
 ISSUE_WEIGHTS = {
     "sect_leadership": {
         "cultivation": 3.0,
@@ -136,7 +138,7 @@ class Character:
         default_factory=lambda: {source: 0.0 for source in POWER_SOURCES}
     )
     loyalty: dict[str, int] = field(
-        default_factory=lambda: {"sect": 50, "master": 50, "clan": 50}
+        default_factory=lambda: {"sect": 50, "master": 50, "clan": 50, "tan_tu": 50}
     )
     satisfaction: int = 50
     grievance: int = 0
@@ -145,6 +147,8 @@ class Character:
     master_id: str | None = None
     lineage_id: str | None = None
     faction_id: str | None = None
+    affiliation: str = "sect"
+    tan_tu_id: str | None = None
     alive: bool = True
     secluded_until: int | None = None
     memories: list[Memory] = field(default_factory=list)
@@ -208,6 +212,14 @@ class Clan:
     id: str
     name: str
     leader_id: str
+
+
+@dataclass
+class TanTu:
+    id: str
+    name: str
+    leader_id: str | None = None
+    reputation: int = 50
 
 
 @dataclass

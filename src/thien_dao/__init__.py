@@ -8,6 +8,7 @@ from .models import (
     Memory,
     Order,
     Sect,
+    TanTu,
     Territory,
     War,
 )
@@ -23,6 +24,7 @@ __all__ = [
     "Memory",
     "Order",
     "Sect",
+    "TanTu",
     "Territory",
     "War",
     "Simulation",

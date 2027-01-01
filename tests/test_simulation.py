@@ -124,6 +124,81 @@ class SimulationTest(unittest.TestCase):
         }
         return simulation
 
+    def add_tan_tu(self, simulation: Simulation, character_id: str) -> Character:
+        character = Character(
+            id=character_id,
+            name=character_id.title(),
+            role="tan_tu",
+            affiliation="tan_tu",
+            power={"cultivation": 80, "relationships": 40},
+            loyalty={"sect": 0, "master": 0, "clan": 0, "tan_tu": 90},
+        )
+        simulation.characters[character_id] = character
+        return character
+
+    def test_tan_tu_is_independent_from_sect_politics(self) -> None:
+        simulation = self.make_simulation()
+        character = self.add_tan_tu(simulation, "nguyen")
+        result = simulation.register_tan_tu("nguyen", "tan_tu_group")
+        self.assertEqual(result["affiliation"], "tan_tu")
+        self.assertEqual(simulation.tan_tu_members("tan_tu_group"), ["nguyen"])
+        character.grievance = 100
+        character.ambition = 100
+        simulation.update_politics()
+        self.assertEqual(character.grievance, 100)
+        votes = simulation.council_vote("production_reserve", 2)["votes"]
+        self.assertNotIn("nguyen", votes)
+        with self.assertRaises(ValueError):
+            simulation.issue_order("player", "nguyen", "train_troops", "militia")
+        with self.assertRaises(ValueError):
+            simulation.delegate_authority("war", "nguyen")
+        conflict = simulation.resolve_conflict("nguyen", "attack_sect", "defend_sect")
+        self.assertEqual(conflict["decision"], "independent")
+
+    def test_tan_tu_does_not_affect_sect_lifecycle(self) -> None:
+        simulation = self.make_simulation()
+        baseline = simulation.update_lifecycle()["average_grievance"]
+        character = self.add_tan_tu(simulation, "nguyen")
+        character.grievance = 100
+        result = simulation.update_lifecycle()
+        self.assertEqual(result["average_grievance"], baseline)
+
+    def test_tan_tu_group_and_snapshot_round_trip(self) -> None:
+        simulation = self.make_simulation()
+        self.add_tan_tu(simulation, "nguyen")
+        self.add_tan_tu(simulation, "linh")
+        simulation.register_tan_tu("nguyen", "tan_tu_group")
+        simulation.register_tan_tu("linh", "tan_tu_group")
+        self.assertEqual(
+            simulation.tan_tu_members("tan_tu_group"), ["linh", "nguyen"]
+        )
+        self.assertGreater(
+            simulation.tan_tu_influence("tan_tu_group", "war"), 0
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "tan_tu_save.json"
+            simulation.save(path)
+            loaded = Simulation.load(path)
+        self.assertEqual(loaded.snapshot(), simulation.snapshot())
+        self.assertEqual(
+            loaded.tan_tu_members("tan_tu_group"), ["linh", "nguyen"]
+        )
+        legacy = simulation.snapshot()
+        legacy.pop("tan_tu")
+        for raw in legacy["characters"].values():
+            raw.pop("affiliation", None)
+            raw.pop("tan_tu_id", None)
+        restored = Simulation.from_snapshot(legacy)
+        self.assertEqual(restored.characters["player"].affiliation, "sect")
+        self.assertEqual(restored.tan_tu, {})
+
+    def test_tan_tu_requires_leaving_existing_organization(self) -> None:
+        simulation = self.make_simulation()
+        with self.assertRaises(ValueError):
+            simulation.register_tan_tu("ly")
+        with self.assertRaises(ValueError):
+            simulation.register_tan_tu("player")
+
     def test_influence_depends_on_issue(self) -> None:
         simulation = self.make_simulation()
         war = simulation.influence("war")

@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from .models import (
+    AFFILIATIONS,
     AUTHORITY_DOMAINS,
     ISSUE_WEIGHTS,
     LEGITIMACY_WEIGHTS,
@@ -23,6 +24,7 @@ from .models import (
     Memory,
     Order,
     Sect,
+    TanTu,
     Territory,
     War,
 )
@@ -47,6 +49,7 @@ class Simulation:
         self.characters: dict[str, Character] = {}
         self.branches: dict[str, Branch] = {}
         self.clans: dict[str, Clan] = {}
+        self.tan_tu: dict[str, TanTu] = {}
         self.contracts: dict[str, Contract] = {}
         self.orders: dict[str, Order] = {}
         self.territories: dict[str, Territory] = {}
@@ -61,11 +64,14 @@ class Simulation:
             for source, weight in weights.items()
         )
 
-    def influence(self, issue: str) -> dict[str, float]:
+    def influence(
+        self, issue: str, include_tan_tu: bool = True
+    ) -> dict[str, float]:
         scores = {
             character.id: self._score(character, issue)
             for character in self.characters.values()
             if character.is_active(self.year)
+            and (include_tan_tu or character.affiliation != "tan_tu")
         }
         total = sum(scores.values())
         if total <= 0:
@@ -155,6 +161,7 @@ class Simulation:
             character
             for character in self.characters.values()
             if character.is_active(self.year)
+            and character.affiliation != "tan_tu"
             and character.role in {"master", "elder", "branch_leader"}
         ]
         votes: dict[str, str] = {}
@@ -165,7 +172,7 @@ class Simulation:
             if key in {"tribute_rate_cap", "production_reserve"}
             else "sect_leadership"
         )
-        influence = self.influence(issue)
+        influence = self.influence(issue, include_tan_tu=False)
         for voter in sorted(voters, key=lambda character: character.id):
             weight = max(1.0, self._score(voter, issue) / 10)
             score = (
@@ -309,6 +316,70 @@ class Simulation:
             "lineage_id": disciple.lineage_id,
         }
 
+    def register_tan_tu(
+        self, character_id: str, group_id: str | None = None
+    ) -> dict[str, Any]:
+        character = self.characters.get(character_id)
+        if character is None:
+            raise KeyError(character_id)
+        if not character.alive or not character.is_active(self.year):
+            raise ValueError("Character is not active")
+        if character.affiliation not in AFFILIATIONS:
+            raise ValueError(f"Unknown affiliation: {character.affiliation}")
+        if character_id == self.sect.master_id:
+            raise ValueError("Sect master cannot become tan tu")
+        if character.master_id is not None or character.branch_id is not None:
+            raise ValueError("Character must leave sect before becoming tan tu")
+        if character.clan_id is not None:
+            raise ValueError("Character must leave clan before becoming tan tu")
+        group_id = group_id or f"tan_tu_{character_id}"
+        group = self.tan_tu.get(group_id)
+        if group is None:
+            group = TanTu(
+                id=group_id,
+                name=f"Tán tu {character.name}",
+                leader_id=character_id,
+            )
+            self.tan_tu[group_id] = group
+        elif group.leader_id is None:
+            group.leader_id = character_id
+        character.affiliation = "tan_tu"
+        character.tan_tu_id = group_id
+        character.role = "tan_tu"
+        character.faction_id = group_id
+        character.loyalty["tan_tu"] = _clamp(
+            character.loyalty.get("tan_tu", 50) + 10
+        )
+        self.record_history(
+            "tan_tu_registered",
+            character_id,
+            f"{character.name} joined {group.name}",
+        )
+        return {
+            "character_id": character_id,
+            "affiliation": character.affiliation,
+            "tan_tu_id": group_id,
+            "leader_id": group.leader_id,
+        }
+
+    def tan_tu_members(self, group_id: str) -> list[str]:
+        if group_id not in self.tan_tu:
+            raise KeyError(group_id)
+        return sorted(
+            character.id
+            for character in self.characters.values()
+            if character.affiliation == "tan_tu"
+            and character.tan_tu_id == group_id
+            and character.alive
+        )
+
+    def tan_tu_influence(self, group_id: str, issue: str) -> float:
+        members = set(self.tan_tu_members(group_id))
+        influence = self.influence(issue)
+        return round(
+            sum(influence.get(member_id, 0.0) for member_id in members), 2
+        )
+
     def lineage_members(self, lineage_id: str) -> list[str]:
         return sorted(
             character.id
@@ -366,6 +437,8 @@ class Simulation:
             raise ValueError("Dead characters cannot succeed")
         if not heir.is_active(self.year):
             raise ValueError("Heir is not active")
+        if heir.affiliation == "tan_tu":
+            raise ValueError("Tan tu cannot succeed to sect leadership")
         if heir_id == self.sect.master_id:
             raise ValueError("Heir is already master")
         legitimacy = self.legitimacy_score(heir_id)
@@ -374,6 +447,7 @@ class Simulation:
             for character in self.characters.values()
             if character.is_active(self.year)
             and character.id != heir_id
+            and character.affiliation != "tan_tu"
             and character.role in {"elder", "branch_leader"}
         ]
         votes: dict[str, str] = {}
@@ -446,6 +520,8 @@ class Simulation:
             raise ValueError("Issuer is not active")
         if not assignee.alive or not assignee.is_active(self.year):
             raise ValueError("Assignee is not active")
+        if assignee.affiliation == "tan_tu":
+            raise ValueError("Tan tu cannot receive sect orders")
         if issuer_id == assignee_id:
             raise ValueError("Cannot assign an order to yourself")
         if kind not in {"produce_pills", "train_troops", "gather_intelligence"}:
@@ -931,6 +1007,8 @@ class Simulation:
         for character in list(self.characters.values()):
             if not character.is_active(self.year):
                 continue
+            if character.affiliation == "tan_tu":
+                continue
             contract = (
                 self.contracts.get(character.branch_id)
                 if character.branch_id
@@ -1128,6 +1206,12 @@ class Simulation:
             raise ValueError("Character is not active")
         if not sect_order or not clan_order:
             raise ValueError("Conflict orders cannot be empty")
+        if character.affiliation == "tan_tu":
+            return {
+                "decision": "independent",
+                "character_id": character_id,
+                "choice": "tan_tu",
+            }
         if sect_order == clan_order:
             return {
                 "decision": "aligned",
@@ -1258,7 +1342,9 @@ class Simulation:
             raise KeyError(character_id)
         if not character.alive or not character.is_active(self.year):
             raise ValueError("Character is not active")
-        influence = self.influence(domain)
+        if character.affiliation == "tan_tu":
+            raise ValueError("Tan tu cannot receive sect authority")
+        influence = self.influence(domain, include_tan_tu=False)
         score = (
             50
             + (character.loyalty.get("master", 50) - 50) // 3
@@ -1382,6 +1468,7 @@ class Simulation:
             character
             for character in self.characters.values()
             if character.is_active(self.year)
+            and character.affiliation != "tan_tu"
         ]
         average_grievance = (
             sum(character.grievance for character in active) / len(active)
@@ -1494,6 +1581,9 @@ class Simulation:
             "clans": {
                 clan_id: asdict(clan) for clan_id, clan in self.clans.items()
             },
+            "tan_tu": {
+                group_id: asdict(group) for group_id, group in self.tan_tu.items()
+            },
             "contracts": {
                 branch_id: asdict(contract)
                 for branch_id, contract in self.contracts.items()
@@ -1533,6 +1623,10 @@ class Simulation:
         }
         simulation.clans = {
             clan_id: Clan(**raw) for clan_id, raw in data["clans"].items()
+        }
+        simulation.tan_tu = {
+            group_id: TanTu(**raw)
+            for group_id, raw in data.get("tan_tu", {}).items()
         }
         simulation.contracts = {
             branch_id: Contract(**raw)

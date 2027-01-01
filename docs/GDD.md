@@ -54,12 +54,13 @@ Ví dụ trọng số đề xuất:
 | Chiến tranh | Binh quyền, cảnh giới |
 | Sản xuất | Tài quyền, chức quyền |
 
-## 4. Tông môn, gia tộc và đạo mạch
+## 4. Tông môn, gia tộc, tán tu và đạo mạch
 
-Ba hệ thống tồn tại song song và có thể giao thoa.
+Các hệ thống tồn tại song song và có thể giao thoa.
 
 - **Tông môn:** sư đồ, môn quy, công pháp, chức vụ, cống hiến và phân phối tài nguyên.
 - **Gia tộc:** huyết thống, hôn nhân, huyết mạch, tổ sản, gia pháp và thừa kế.
+- **Tán tu:** tu sĩ không có master, branch hoặc clan đang hoạt động; có thể độc hành hoặc liên kết lỏng qua `TanTu`, không chịu council, order, authority hay regent của tông môn.
 - **Đạo mạch:** huyết thống đạo pháp hình thành qua sư thừa và chân truyền.
 
 Một NPC có thể thuộc nhiều tổ chức. Khi tông môn khai chiến với gia tộc của NPC, quyết định phải xuất phát từ quan hệ, tính cách và lợi ích chứ không có một nút trung thành duy nhất.
@@ -136,7 +137,7 @@ AI quản trị theo bốn cấp: người chơi đặt chiến lược, hội �
 
 Kịch bản: người chơi bổ nhiệm nhân sự, thiết lập chính sách rồi bế quan 50 năm. Khi xuất quan, kết quả phụ thuộc vào nhân sự, chính sách và biến cố thực sự xảy ra.
 
-Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách, biểu quyết hội đồng, đàm phán khế ước, phân quyền thừa kế, chính danh và kế nhiệm, mục tiêu cá nhân và ký ức NPC, xung đột tông môn–gia tộc, ủy quyền và nhiếp chính, hệ thống lệnh, lãnh địa và công trình, chiến tranh, tình báo, ngoại giao, Đạo Mạch và vòng đời thế lực, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
+Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách, biểu quyết hội đồng, đàm phán khế ước, phân quyền thừa kế, chính danh và kế nhiệm, mục tiêu cá nhân và ký ức NPC, xung đột tông môn–gia tộc, tán tu độc lập và nhóm liên kết lỏng, ủy quyền và nhiếp chính, hệ thống lệnh, lãnh địa và công trình, chiến tranh, tình báo, ngoại giao, Đạo Mạch và vòng đời thế lực, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
 
 ## 13. Lộ trình
 
