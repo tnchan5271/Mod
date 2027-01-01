@@ -6,6 +6,7 @@ from thien_dao.kernel import constants as kernel_constants
 from thien_dao.l1_social import models as social_models
 from thien_dao.l1_social.authority import AuthorityMixin
 from thien_dao.l1_social.contracts import ContractMixin
+from thien_dao.l1_social.ownership import OwnershipMixin
 from thien_dao.l1_social.relationships import RelationshipMixin
 from thien_dao.l2_simulation import constants as simulation_constants
 from thien_dao.l2_simulation import models as simulation_models
@@ -43,6 +44,15 @@ class ArchitectureTest(unittest.TestCase):
         self.assertIs(Simulation.set_policy, AuthorityMixin.set_policy)
         self.assertIs(Simulation.issue_order, AuthorityMixin.issue_order)
         self.assertIs(Simulation.seclude, AuthorityMixin.seclude)
+
+    def test_ownership_methods_are_exposed_through_l1_mixin(self) -> None:
+        self.assertTrue(issubclass(Simulation, OwnershipMixin))
+        self.assertIs(Simulation.transact, OwnershipMixin.transact)
+        self.assertIs(
+            Simulation.distribute_clan_estate,
+            OwnershipMixin.distribute_clan_estate,
+        )
+        self.assertIs(Simulation._owner_inventory, OwnershipMixin._owner_inventory)
 
     def test_constants_are_shared_without_copying(self) -> None:
         self.assertIs(

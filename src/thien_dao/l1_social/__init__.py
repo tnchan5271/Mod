@@ -1,5 +1,6 @@
 from .authority import AuthorityMixin
 from .contracts import ContractMixin
+from .ownership import OwnershipMixin
 from .relationships import RelationshipMixin
 from .models import (
     Branch,
@@ -41,6 +42,7 @@ __all__ = [
     "Marriage",
     "Memory",
     "Order",
+    "OwnershipMixin",
     "Party",
     "PartyInvitation",
     "PartyTask",
