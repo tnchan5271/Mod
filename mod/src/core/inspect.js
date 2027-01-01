@@ -1,6 +1,4 @@
 import { getRun, getCharacter, getInventory, readIdentity } from './game.js';
-import { createEntityRegistry } from './registry.js';
-import { TARGET_GAME_VERSION } from './version.js';
 
 const NPC_COLLECTIONS = ['npc', 'npcList', 'nhanVatKhac'];
 const TIME_FIELD_PATTERN = /time|tick|year|month|day|thang|ngày|ngay|seal|seclusion|bế|(?:^|_)nam(?:$|_)/i;
@@ -67,34 +65,6 @@ export function inspectRun(tuTien) {
     npc_collections: collections,
     npc_count: uniqueNpcCount(run),
     npc_missing_id: collections.reduce((total, item) => total + item.missing_id, 0),
-    candidate_time_fields: Object.keys(run).filter((key) => TIME_FIELD_PATTERN.test(key)),
-  };
-}
-
-export function inspectNativeRun(tuTien) {
-  const run = getRun(tuTien);
-  const character = getCharacter(tuTien);
-  if (!run || !character) {
-    return { ok: false, error: 'Chưa vào kiếp chơi', read_only: true };
-  }
-  const gameVersion = tuTien?.gameVersion ?? null;
-  const player = readIdentity(character);
-  const registry = createEntityRegistry(run);
-  return {
-    ok: true,
-    read_only: true,
-    game_version: gameVersion,
-    target_game_version: TARGET_GAME_VERSION,
-    version_match: gameVersion === TARGET_GAME_VERSION,
-    player: {
-      ...player,
-      has_inventory: Boolean(character.tuiDo && typeof character.tuiDo === 'object'),
-    },
-    inventory_keys: Object.keys(getInventory(character)).length,
-    npc_registry: registry.stats(),
-    legacy_collections_present: ['npcList', 'nhanVatKhac']
-      .filter((key) => run[key] !== undefined && run[key] !== null),
-    mod_data_present: Boolean(run.modData && typeof run.modData === 'object'),
     candidate_time_fields: Object.keys(run).filter((key) => TIME_FIELD_PATTERN.test(key)),
   };
 }
