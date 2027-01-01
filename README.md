@@ -89,6 +89,7 @@ docs/TECHNICAL_SPIKE.md     Các giả định cần kiểm chứng với game
 src/thien_dao/kernel/       Constants dùng chung và atomic JSON persistence
 src/thien_dao/l1_social/    Social models và mixin: identity, party, power, intelligence, quan hệ, khế ước, authority, ownership, reputation, memory
 src/thien_dao/l2_simulation/ Simulation models và mixin: economy, army, orders, diplomacy, political simulation, dynasty, scheduler và chronicle
+src/thien_dao/l3_views/     Read-only personal, organization và world projections
 src/thien_dao/models.py     Façade tương thích cho các import cũ
 src/thien_dao/simulation.py Vòng lặp mô phỏng, quyền lực, chính trị và kế nhiệm
 docs/ARCHITECTURE.md        Ranh giới L0–L4, dependency và lộ trình refactor
