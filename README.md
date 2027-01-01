@@ -18,11 +18,11 @@ Prototype cho một lớp mod chiến lược tu tiên trên Vạn Kiếp Tu Ti�
 - Đã có R2.2 Reputation and Favors: danh vọng theo chiều/phạm vi, lan truyền qua nhân chứng có delay, danh hiệu và social attitude tác động quyết định NPC.
 - Đã có R2.3 Companions and Patrons: party có consent/rời đội, party task do thành viên chấp nhận và patron influence từ personal contract.
 - Đã có R2.5 Lords and Elders: ElderSeat theo domain/nhiệm kỳ, council theo lĩnh vực, delegation theo ghế và tự thu hồi khi hết hạn.
-- Đã có R3.0 Immortal Industry: recipe, production batch, kho cá nhân/branch, tiêu hao input, output khi hoàn thành và hoàn trả khi hủy.
-- Đã có R3.5 Mountains and Rivers / logistics: trade route giữa branch/cá nhân, shipment có tiến độ, giao hàng và hoàn trả khi hủy.
+- Đã có R3.0 Immortal Industry: recipe, production batch, kho cá nhân/branch, tiêu hao input, output khi hoàn thành và hoàn trả khi hủy/thất bại.
+- Đã có R3.5 Mountains and Rivers / logistics: trade route giữa sect/clan/branch/cá nhân, shipment do owner hoặc leader có thẩm quyền thực hiện, có tiến độ và hoàn trả khi hủy/thất bại; save ghi tạm rồi atomic replace và có backup recovery.
 - Đã có R4.0 Age of Conquest: war objective, supply logistics và mercenary contract có consent/thanh toán qua treasury.
-- Đã có R5.0 Immortal Dynasties trong prototype: clan assets/ledger, hôn nhân liên clan, gia phả nhiều thế hệ, bloodline kế thừa, gia pháp, kế vị và chia di sản có bảo toàn tài sản.
-- Đã có army–vassal prototype: army có owner/commander/troops/equipment/supplies/morale, tuyển quân qua treasury, tiếp tế và giải tán hoàn trả; vassal contract có consent, tribute, military obligation, gọi tham chiến và deterrence report.
+- Đã có R5.0 Immortal Dynasties trong prototype: clan assets/ledger, hôn nhân liên clan cần cả hai bên chấp nhận, gia phả nhiều thế hệ, bloodline kế thừa, gia pháp, kế vị và chia di sản có bảo toàn tài sản; chuyển tán tu sang clan làm sạch group identity và leadership.
+- Đã có army–vassal prototype: army có owner/commander/troops/equipment/supplies/morale, tuyển quân qua treasury, tiếp tế và giải tán hoàn trả; vassal contract có consent, tribute, military obligation, consent riêng cho từng war call và deterrence report.
 - Đã có ủy quyền và thu hồi quyền; quyền lãnh đạo được ủy quyền sẽ điều khiển nhiếp chính khi người chơi bế quan.
 - Đã có Order System: NPC nhận hoặc từ chối lệnh, tiến triển theo năng lực và hoàn thành tạo hiệu ứng thật.
 - Đã có lãnh địa với công trình, chuyên môn, sản xuất linh thảo và suy kiệt tài nguyên.

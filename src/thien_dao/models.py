@@ -462,6 +462,7 @@ class VassalContract:
     status: str = "offered"
     start_year: int = 0
     duration_years: int | None = None
+    war_consents: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -488,6 +489,8 @@ class Marriage:
     spouse_id: str
     year: int = 0
     status: str = "active"
+    character_consent: bool = False
+    spouse_consent: bool = False
 
 
 @dataclass

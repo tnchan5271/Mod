@@ -1526,6 +1526,12 @@ class SimulationTest(unittest.TestCase):
         marriage = simulation.marry_clans(
             "clan_ly", "ly", "clan_tran", "tran"
         )
+        self.assertEqual(marriage.status, "offered")
+        first_consent = simulation.respond_marriage(marriage.id, "ly", "accept")
+        self.assertEqual(first_consent["status"], "offered")
+        self.assertEqual(clan.stability, 70)
+        second_consent = simulation.respond_marriage(marriage.id, "tran", "accept")
+        self.assertEqual(second_consent["status"], "active")
         self.assertEqual(marriage.status, "active")
         self.assertEqual(clan.stability, 72)
         self.assertEqual(simulation.clans["clan_tran"].stability, 72)
@@ -1539,6 +1545,25 @@ class SimulationTest(unittest.TestCase):
             loaded = Simulation.load(path)
         self.assertEqual(loaded.snapshot(), simulation.snapshot())
         self.assertEqual(loaded.marriages[marriage.id].spouse_id, "tran")
+
+    def test_marriage_requires_both_partners_consent(self) -> None:
+        simulation = self.make_simulation()
+        simulation.characters["ly"].loyalty["clan"] = 0
+        simulation.characters["tran"].loyalty["clan"] = 0
+        marriage = simulation.marry_clans(
+            "clan_ly", "ly", "clan_tran", "tran"
+        )
+        self.assertEqual(marriage.status, "offered")
+        simulation.respond_marriage(marriage.id, "ly", "accept")
+        self.assertEqual(marriage.status, "offered")
+        self.assertEqual(simulation.clans["clan_ly"].stability, 70)
+        declined = simulation.respond_marriage(marriage.id, "tran", "decline")
+        self.assertEqual(declined["status"], "declined")
+        self.assertEqual(marriage.status, "declined")
+        self.assertEqual(simulation.clans["clan_ly"].stability, 70)
+        self.assertEqual(simulation.clans["clan_tran"].stability, 70)
+        with self.assertRaises(ValueError):
+            simulation.respond_marriage(marriage.id, "ly", "accept")
 
     def test_clan_succession_can_complete_or_be_contested(self) -> None:
         simulation = self.make_simulation()
@@ -1729,7 +1754,11 @@ class SimulationTest(unittest.TestCase):
         )
         simulation.characters[spouse.id] = spouse
         previous_stability = simulation.clans["clan_ly"].stability
-        simulation.marry_clans("clan_ly", child.id, "clan_ly", spouse.id)
+        marriage = simulation.marry_clans(
+            "clan_ly", child.id, "clan_ly", spouse.id
+        )
+        simulation.respond_marriage(marriage.id, child.id, "accept")
+        simulation.respond_marriage(marriage.id, spouse.id, "accept")
         self.assertEqual(
             simulation.clans["clan_ly"].stability, previous_stability + 2
         )
@@ -1878,10 +1907,29 @@ class SimulationTest(unittest.TestCase):
         self.assertGreater(simulation.vassal_military(), 0)
         simulation.factions["enemy"] = Faction("enemy", "Enemy")
         war = simulation.declare_war("enemy")
-        simulation.call_vassal_to_war(contract.id, war["war_id"], "player")
+        call = simulation.call_vassal_to_war(contract.id, war["war_id"], "player")
+        self.assertEqual(call["status"], "offered")
+        self.assertNotIn(contract.id, simulation.wars[war["war_id"]].vassal_contract_ids)
+        with self.assertRaises(ValueError):
+            simulation.respond_vassal_war_call(
+                contract.id, war["war_id"], "player", "accept"
+            )
+        accepted = simulation.respond_vassal_war_call(
+            contract.id, war["war_id"], "ly", "accept"
+        )
+        self.assertEqual(accepted["status"], "accepted")
         self.assertIn(contract.id, simulation.wars[war["war_id"]].vassal_contract_ids)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "vassal_war_save.json"
+            simulation.save(path)
+            loaded = Simulation.load(path)
+        self.assertEqual(
+            loaded.vassal_contracts[contract.id].war_consents[war["war_id"]],
+            "accepted",
+        )
         terminated = simulation.terminate_vassal_contract(contract.id, "ly")
         self.assertEqual(terminated["status"], "terminated")
+        self.assertNotIn(contract.id, simulation.wars[war["war_id"]].vassal_contract_ids)
         self.assertEqual(simulation.vassal_military(), 0)
         self.assertEqual(simulation.armies[army.id].owner_id, "branch_cloud")
 
@@ -1921,6 +1969,74 @@ class SimulationTest(unittest.TestCase):
         simulation.year = 5
         resumed = simulation.update_vassals()
         self.assertEqual(resumed[contract.id]["status"], "active")
+
+    def test_vassal_war_call_requires_specific_consent(self) -> None:
+        simulation = self.make_simulation()
+        contract = simulation.offer_vassal_contract(
+            "branch", "branch_cloud", terms={"military_obligation": 0}
+        )
+        simulation.respond_vassal_contract(contract.id, "ly", "accept")
+        simulation.factions["enemy"] = Faction("enemy", "Enemy")
+        war = simulation.declare_war("enemy")
+        call = simulation.call_vassal_to_war(contract.id, war["war_id"], "player")
+        self.assertEqual(call["status"], "offered")
+        self.assertEqual(simulation.wars[war["war_id"]].vassal_contract_ids, [])
+        declined = simulation.respond_vassal_war_call(
+            contract.id, war["war_id"], "ly", "decline"
+        )
+        self.assertEqual(declined["status"], "declined")
+        self.assertEqual(contract.war_consents[war["war_id"]], "declined")
+        self.assertEqual(simulation.wars[war["war_id"]].vassal_contract_ids, [])
+
+    def test_clan_registration_cleans_tan_tu_group_state(self) -> None:
+        simulation = self.make_simulation()
+        leader = self.add_tan_tu(simulation, "wandering_strong")
+        member = self.add_tan_tu(simulation, "nguyen")
+        simulation.register_tan_tu(leader.id, "wandering_group")
+        simulation.register_tan_tu(member.id, "wandering_group")
+        result = simulation.register_clan_member(leader.id, "clan_ly")
+        self.assertEqual(result["affiliation"], "clan")
+        self.assertIsNone(leader.tan_tu_id)
+        self.assertEqual(leader.faction_id, "clan_ly")
+        self.assertEqual(simulation.tan_tu["wandering_group"].leader_id, member.id)
+        self.assertEqual(simulation.tan_tu_members("wandering_group"), [member.id])
+        simulation.register_clan_member(member.id, "clan_vuong")
+        self.assertIsNone(member.tan_tu_id)
+        self.assertEqual(member.faction_id, "clan_vuong")
+        self.assertIsNone(simulation.tan_tu["wandering_group"].leader_id)
+        self.assertEqual(simulation.tan_tu_members("wandering_group"), [])
+
+    def test_sect_and_clan_shipments_require_owner_leader(self) -> None:
+        simulation = self.make_simulation()
+        self.add_tan_tu(simulation, "linh")
+        clan = simulation.clans["clan_ly"]
+        clan.inventory = {"herb": 5}
+        target = simulation.branches["branch_war"]
+        target.inventory = {"herb": 0}
+        clan_route = simulation.create_trade_route(
+            "Clan Road", "clan", clan.id, "branch", target.id
+        )
+        with self.assertRaises(ValueError):
+            simulation.dispatch_shipment(clan_route.id, "tran", {"herb": 2})
+        shipment = simulation.dispatch_shipment(clan_route.id, "ly", {"herb": 2})
+        self.assertEqual(clan.inventory["herb"], 3)
+        simulation.update_shipments()
+        self.assertEqual(shipment.status, "delivered")
+        self.assertEqual(target.inventory["herb"], 2)
+
+        simulation.sect.inventory = {"herb": 4}
+        sect_route = simulation.create_trade_route(
+            "Sect Road", "sect", simulation.sect.id, "character", "linh"
+        )
+        with self.assertRaises(ValueError):
+            simulation.dispatch_shipment(sect_route.id, "ly", {"herb": 4})
+        sect_shipment = simulation.dispatch_shipment(
+            sect_route.id, "player", {"herb": 4}
+        )
+        self.assertEqual(simulation.sect.inventory["herb"], 0)
+        simulation.update_shipments()
+        self.assertEqual(sect_shipment.status, "delivered")
+        self.assertEqual(simulation.characters["linh"].inventory["herb"], 4)
 
     def test_party_ids_are_not_reused_after_disband(self) -> None:
         simulation = self.make_simulation()

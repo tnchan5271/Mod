@@ -12,6 +12,8 @@ def main() -> None:
     marriage = simulation.marry_clans(
         "clan_ly", "ly", "clan_tran", "tran"
     )
+    simulation.respond_marriage(marriage.id, "ly", "accept")
+    simulation.respond_marriage(marriage.id, "tran", "accept")
     heir = Character(
         id="ly_heir",
         name="Ly Thanh Hà",

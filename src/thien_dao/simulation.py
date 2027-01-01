@@ -709,6 +709,28 @@ class Simulation:
             if character.clan_id == clan_id and character.alive
         )
 
+    def _leave_tan_tu_group(self, character: Character) -> None:
+        group_id = character.tan_tu_id
+        if group_id is None:
+            if character.affiliation == "tan_tu":
+                character.faction_id = None
+            return
+        character.tan_tu_id = None
+        if character.faction_id == group_id:
+            character.faction_id = None
+        group = self.tan_tu.get(group_id)
+        if group is None or group.leader_id != character.id:
+            return
+        remaining = sorted(
+            candidate.id
+            for candidate in self.characters.values()
+            if candidate.id != character.id
+            and candidate.affiliation == "tan_tu"
+            and candidate.tan_tu_id == group_id
+            and candidate.is_active(self.year)
+        )
+        group.leader_id = remaining[0] if remaining else None
+
     def register_clan_member(self, character_id: str, clan_id: str) -> dict[str, Any]:
         clan = self.clans.get(clan_id)
         if clan is None:
@@ -716,15 +738,21 @@ class Simulation:
         character = self.characters.get(character_id)
         if character is None:
             raise KeyError(character_id)
-        if not character.alive:
-            raise ValueError("Dead characters cannot join a clan")
+        if not character.is_active(self.year):
+            raise ValueError("Only active characters can join a clan")
         if character.clan_id not in {None, clan_id}:
             raise ValueError("Character already belongs to another clan")
-        was_tan_tu = character.affiliation == "tan_tu"
+        was_tan_tu = character.affiliation == "tan_tu" or character.tan_tu_id is not None
         already_member = character.clan_id == clan_id
+        if was_tan_tu:
+            self._leave_tan_tu_group(character)
         character.clan_id = clan_id
         if was_tan_tu:
             character.affiliation = "clan"
+            character.faction_id = clan_id
+            character.role = (
+                "clan_leader" if clan.leader_id == character_id else "clan_member"
+            )
         character.loyalty.setdefault("clan", 50)
         if not already_member:
             self.record_history(
@@ -732,7 +760,13 @@ class Simulation:
                 character_id,
                 f"{character.name} joined {clan.name}",
             )
-        return {"character_id": character_id, "clan_id": clan_id}
+        return {
+            "character_id": character_id,
+            "clan_id": clan_id,
+            "affiliation": character.affiliation,
+            "tan_tu_id": character.tan_tu_id,
+            "faction_id": character.faction_id,
+        }
 
     def designate_clan_heir(self, clan_id: str, character_id: str) -> dict[str, Any]:
         clan = self.clans.get(clan_id)
@@ -804,7 +838,7 @@ class Simulation:
         ):
             raise ValueError("Clan law prohibits marriage between relatives")
         for marriage in self.marriages.values():
-            if marriage.status != "active":
+            if marriage.status not in {"offered", "active"}:
                 continue
             pair = {marriage.character_id, marriage.spouse_id}
             if pair == {character_id, spouse_id}:
@@ -816,26 +850,101 @@ class Simulation:
             character_id=character_id,
             spouse_id=spouse_id,
             year=self.year,
+            status="offered",
         )
         self.marriages[marriage.id] = marriage
+        self.record_history(
+            "clan_marriage_offered",
+            character_id,
+            f"{character.name} offered marriage to {spouse.name}",
+        )
+        return marriage
+
+    def respond_marriage(
+        self, marriage_id: str, character_id: str, decision: str
+    ) -> dict[str, Any]:
+        marriage = self.marriages.get(marriage_id)
+        if marriage is None:
+            raise KeyError(marriage_id)
+        if marriage.status != "offered":
+            raise ValueError("Marriage is not pending")
+        if character_id == marriage.character_id:
+            consent_field = "character_consent"
+        elif character_id == marriage.spouse_id:
+            consent_field = "spouse_consent"
+        else:
+            raise ValueError("Only a marriage partner can respond")
+        character = self.characters.get(marriage.character_id)
+        spouse = self.characters.get(marriage.spouse_id)
+        if (
+            character is None
+            or spouse is None
+            or not character.is_active(self.year)
+            or not spouse.is_active(self.year)
+        ):
+            raise ValueError("Marriage partners must still be active")
+        if (
+            character.clan_id != marriage.clan_id
+            or spouse.clan_id != marriage.spouse_clan_id
+        ):
+            raise ValueError("Marriage partners must still belong to their clans")
+        if decision == "reject":
+            decision = "decline"
+        if decision not in {"accept", "decline"}:
+            raise ValueError("Decision must be accept or decline")
+        if decision == "decline":
+            setattr(marriage, consent_field, False)
+            marriage.status = "declined"
+            self.record_history(
+                "clan_marriage_declined",
+                character_id,
+                f"{character_id} declined marriage {marriage_id}",
+            )
+            return {
+                "marriage_id": marriage_id,
+                "status": marriage.status,
+                "character_consent": marriage.character_consent,
+                "spouse_consent": marriage.spouse_consent,
+            }
+        setattr(marriage, consent_field, True)
+        if not (marriage.character_consent and marriage.spouse_consent):
+            self.record_history(
+                "clan_marriage_consent",
+                character_id,
+                f"{character_id} accepted marriage {marriage_id}",
+            )
+            return {
+                "marriage_id": marriage_id,
+                "status": marriage.status,
+                "character_consent": marriage.character_consent,
+                "spouse_consent": marriage.spouse_consent,
+            }
+        marriage.status = "active"
+        clan = self.clans[marriage.clan_id]
+        spouse_clan = self.clans[marriage.spouse_clan_id]
         affected_clans = (
-            (clan,) if clan_id == spouse_clan_id else (clan, spouse_clan)
+            (clan,) if marriage.clan_id == marriage.spouse_clan_id else (clan, spouse_clan)
         )
         for current in affected_clans:
             current.vitality = _clamp(current.vitality + 2)
             current.stability = _clamp(current.stability + 2)
         self.record_history(
             "clan_marriage",
-            character_id,
+            marriage.character_id,
             f"{character.name} and {spouse.name} linked {clan.name} and {spouse_clan.name}",
         )
         self.record_world_event(
             "clan_marriage",
             f"{clan.name} và {spouse_clan.name} kết thông gia",
-            actor_ids=[character_id, spouse_id],
+            actor_ids=[marriage.character_id, marriage.spouse_id],
             public=True,
         )
-        return marriage
+        return {
+            "marriage_id": marriage_id,
+            "status": marriage.status,
+            "character_consent": marriage.character_consent,
+            "spouse_consent": marriage.spouse_consent,
+        }
 
     def transact_clan(
         self,
@@ -3414,17 +3523,71 @@ class Simulation:
             raise KeyError(war_id)
         if character_id != self.sect.master_id:
             raise ValueError("Only the sect master can call vassals")
+        issuer = self.characters.get(character_id)
+        if issuer is None or not issuer.is_active(self.year):
+            raise ValueError("Sect master must be active")
         if contract.status != "active" or contract.patron_id != self.sect.id:
             raise ValueError("Vassal contract is not active")
         if war.status != "active" or war.attacker_id != self.sect.id:
             raise ValueError("War is not active for this sect")
+        _, leader_id = self._vassal_entity(contract.vassal_type, contract.vassal_id)
+        leader = self.characters.get(leader_id)
+        if leader is None or not leader.is_active(self.year):
+            raise ValueError("Vassal leader must be active")
         if contract_id in war.vassal_contract_ids:
             raise ValueError("Vassal is already called to war")
-        war.vassal_contract_ids.append(contract_id)
+        if contract.war_consents.get(war_id) in {"offered", "accepted"}:
+            raise ValueError("Vassal war consent is already pending or accepted")
+        contract.war_consents[war_id] = "offered"
         self.record_history(
-            "vassal_called_to_war", character_id, f"{contract_id} called to {war.id}"
+            "vassal_war_offered",
+            character_id,
+            f"{contract_id} requested for {war.id}",
         )
-        return {"war_id": war_id, "contract_id": contract_id}
+        return {"war_id": war_id, "contract_id": contract_id, "status": "offered"}
+
+    def respond_vassal_war_call(
+        self, contract_id: str, war_id: str, character_id: str, decision: str
+    ) -> dict[str, Any]:
+        contract = self.vassal_contracts.get(contract_id)
+        war = self.wars.get(war_id)
+        if contract is None:
+            raise KeyError(contract_id)
+        if war is None:
+            raise KeyError(war_id)
+        if contract.status != "active" or contract.patron_id != self.sect.id:
+            raise ValueError("Vassal contract is not active")
+        if war.status != "active" or war.attacker_id != self.sect.id:
+            raise ValueError("War is not active for this sect")
+        _, leader_id = self._vassal_entity(contract.vassal_type, contract.vassal_id)
+        if character_id != leader_id:
+            raise ValueError("Only the vassal leader can respond to a war call")
+        leader = self.characters.get(character_id)
+        if leader is None or not leader.is_active(self.year):
+            raise ValueError("Vassal leader must be active")
+        if contract.war_consents.get(war_id) != "offered":
+            raise ValueError("Vassal war call is not pending")
+        if decision == "reject":
+            decision = "decline"
+        if decision not in {"accept", "decline"}:
+            raise ValueError("Decision must be accept or decline")
+        if decision == "decline":
+            contract.war_consents[war_id] = "declined"
+            self.record_history(
+                "vassal_war_declined",
+                character_id,
+                f"{contract_id} declined {war.id}",
+            )
+            return {"war_id": war_id, "contract_id": contract_id, "status": "declined"}
+        contract.war_consents[war_id] = "accepted"
+        if contract_id not in war.vassal_contract_ids:
+            war.vassal_contract_ids.append(contract_id)
+        self.record_history(
+            "vassal_called_to_war",
+            character_id,
+            f"{contract_id} accepted {war.id}",
+        )
+        return {"war_id": war_id, "contract_id": contract_id, "status": "accepted"}
 
     def terminate_vassal_contract(
         self, contract_id: str, character_id: str
@@ -3432,7 +3595,7 @@ class Simulation:
         contract = self.vassal_contracts.get(contract_id)
         if contract is None:
             raise KeyError(contract_id)
-        if contract.status not in {"offered", "active"}:
+        if contract.status not in {"offered", "active", "suspended"}:
             raise ValueError("Vassal contract cannot be terminated")
         _, leader_id = self._vassal_entity(contract.vassal_type, contract.vassal_id)
         if character_id not in {self.sect.master_id, leader_id}:
@@ -3444,6 +3607,9 @@ class Simulation:
         ):
             raise ValueError("Vassal contract does not allow exit")
         contract.status = "terminated"
+        for war in self.wars.values():
+            if contract_id in war.vassal_contract_ids:
+                war.vassal_contract_ids.remove(contract_id)
         self.record_history(
             "vassal_terminated", character_id, f"{contract_id} terminated"
         )
@@ -3779,8 +3945,20 @@ class Simulation:
                 raise KeyError(route.source_id)
             if operator_id != source.leader_id:
                 raise ValueError("Only the source branch leader can dispatch")
-        elif operator_id != route.source_id:
-            raise ValueError("Personal shipment requires the owner as operator")
+        elif route.source_type == "clan":
+            source = self.clans.get(route.source_id)
+            if source is None:
+                raise KeyError(route.source_id)
+            if operator_id != source.leader_id:
+                raise ValueError("Only the source clan leader can dispatch")
+        elif route.source_type == "sect":
+            if route.source_id != self.sect.id or operator_id != self.sect.master_id:
+                raise ValueError("Only the sect master can dispatch sect goods")
+        elif route.source_type == "character":
+            if operator_id != route.source_id:
+                raise ValueError("Personal shipment requires the owner as operator")
+        else:
+            raise ValueError(f"Unknown shipment source type: {route.source_type}")
         source_inventory = self._owner_inventory(route.source_type, route.source_id)
         for item, count in items.items():
             if source_inventory.get(item, 0) < count:
@@ -4894,10 +5072,15 @@ class Simulation:
         simulation.clans = {
             clan_id: Clan(**raw) for clan_id, raw in data["clans"].items()
         }
-        simulation.marriages = {
-            marriage_id: Marriage(**raw)
-            for marriage_id, raw in data.get("marriages", {}).items()
-        }
+        simulation.marriages = {}
+        for marriage_id, raw in data.get("marriages", {}).items():
+            marriage = Marriage(**raw)
+            if marriage.status == "active":
+                if "character_consent" not in raw:
+                    marriage.character_consent = True
+                if "spouse_consent" not in raw:
+                    marriage.spouse_consent = True
+            simulation.marriages[marriage_id] = marriage
         simulation.family_links = {
             link_id: FamilyLink(**raw)
             for link_id, raw in data.get("family_links", {}).items()

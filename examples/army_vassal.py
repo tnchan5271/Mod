@@ -36,6 +36,9 @@ def main() -> None:
     war = simulation.declare_war("enemy")
     simulation.assign_army_to_war(sect_army.id, war["war_id"])
     simulation.call_vassal_to_war(contract.id, war["war_id"], "player")
+    simulation.respond_vassal_war_call(
+        contract.id, war["war_id"], "ly", "accept"
+    )
     battle = simulation.fight_war(war["war_id"])
     print(
         json.dumps(
