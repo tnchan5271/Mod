@@ -14,6 +14,25 @@ POWER_SOURCES = (
 
 AFFILIATIONS = ("sect", "clan", "tan_tu")
 
+REPUTATION_DIMENSIONS = (
+    "uy_danh",
+    "uy_tin",
+    "hung_danh",
+    "nghia_danh",
+    "dao_danh",
+    "nghe_danh",
+    "thuong_tin",
+)
+
+TITLE_REQUIREMENTS = {
+    "sword_victories": ("Thanh Y Kiếm Khách", 3),
+    "pill_masterworks": ("Đan Đạo Tông Sư", 3),
+    "contracts_fulfilled": ("Nhất Nặc Thiên Kim", 5),
+    "protectees_saved": ("Hộ Đạo Chân Nhân", 3),
+    "massacres": ("Huyết Thủ Lão Ma", 3),
+    "doctrine_students": ("Thiên Hạ Chi Sư", 10),
+}
+
 ISSUE_WEIGHTS = {
     "sect_leadership": {
         "cultivation": 3.0,
@@ -158,6 +177,19 @@ class Favor:
 
 
 @dataclass
+class ReputationChange:
+    id: str
+    character_id: str
+    dimension: str
+    amount: int
+    scope: str
+    year: int
+    deliver_year: int
+    witness_ids: list[str] = field(default_factory=list)
+    status: str = "pending"
+
+
+@dataclass
 class WorldEvent:
     id: str
     year: int
@@ -212,6 +244,9 @@ class Character:
     legitimacy: dict[str, int] = field(default_factory=dict)
     goals: list[Goal] = field(default_factory=list)
     social_roles: list[SocialRole] = field(default_factory=list)
+    reputation: dict[str, dict[str, int]] = field(default_factory=dict)
+    titles: list[str] = field(default_factory=list)
+    achievements: dict[str, int] = field(default_factory=dict)
     secrets: dict[str, Any] = field(default_factory=dict)
 
     def is_active(self, year: int) -> bool:

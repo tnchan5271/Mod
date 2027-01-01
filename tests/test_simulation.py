@@ -184,15 +184,26 @@ class SimulationTest(unittest.TestCase):
             loaded.tan_tu_members("tan_tu_group"), ["linh", "nguyen"]
         )
         legacy = simulation.snapshot()
-        for key in ("tan_tu", "personal_contracts", "favors", "world_events", "legacies"):
+        for key in (
+            "tan_tu",
+            "personal_contracts",
+            "favors",
+            "reputation_changes",
+            "world_events",
+            "legacies",
+        ):
             legacy.pop(key, None)
         for raw in legacy["characters"].values():
             raw.pop("affiliation", None)
             raw.pop("tan_tu_id", None)
             raw.pop("social_roles", None)
+            raw.pop("reputation", None)
+            raw.pop("titles", None)
+            raw.pop("achievements", None)
         restored = Simulation.from_snapshot(legacy)
         self.assertEqual(restored.characters["player"].affiliation, "sect")
         self.assertEqual(restored.characters["player"].social_roles, [])
+        self.assertEqual(restored.characters["player"].reputation, {})
         self.assertEqual(restored.tan_tu, {})
 
     def test_tan_tu_requires_leaving_existing_organization(self) -> None:
@@ -297,6 +308,58 @@ class SimulationTest(unittest.TestCase):
             loaded = Simulation.load(path)
         self.assertEqual(loaded.snapshot(), simulation.snapshot())
         self.assertEqual(loaded.legacies[legacy.id].claimed_by, "linh")
+
+    def test_reputation_spreads_through_witnesses_after_delay(self) -> None:
+        simulation = self.make_simulation()
+        self.add_tan_tu(simulation, "nguyen")
+        sect_scope = simulation.sect.id
+        change = simulation.record_reputation(
+            "nguyen",
+            "nghe_danh",
+            40,
+            scope="world",
+            witness_ids=["ly"],
+            delay_years=2,
+        )
+        self.assertEqual(
+            simulation.reputation_score("nguyen", "nghe_danh", "world"), 40
+        )
+        self.assertEqual(
+            simulation.reputation_score("nguyen", "nghe_danh", sect_scope), 0
+        )
+        simulation.run_years(2)
+        self.assertEqual(change.status, "spread")
+        self.assertEqual(
+            simulation.reputation_score("nguyen", "nghe_danh", sect_scope), 20
+        )
+        self.assertEqual(
+            simulation.reputation_score("nguyen", "nghe_danh", "clan_ly"), 20
+        )
+        self.assertEqual(
+            simulation.reputation_score("nguyen", "nghe_danh", "clan_tran"), 0
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "reputation_save.json"
+            simulation.save(path)
+            loaded = Simulation.load(path)
+        self.assertEqual(loaded.snapshot(), simulation.snapshot())
+
+    def test_titles_and_reputation_change_favor_decision(self) -> None:
+        simulation = self.make_simulation()
+        character = self.add_tan_tu(simulation, "nguyen")
+        character.cultivation = 220
+        simulation.record_achievement("nguyen", "sword_victories", 3)
+        self.assertIn("Thanh Y Kiếm Khách", character.titles)
+        self.assertIn("Vô Danh Ẩn Sĩ", character.titles)
+        early = simulation.record_favor("ly", "nguyen", "on_rescue", 7)
+        early_result = simulation.respond_favor(early.id, "nguyen", "accept")
+        self.assertEqual(early_result["reason"], "capacity")
+        for scope in ("world", simulation.sect.id, "clan_ly"):
+            simulation.record_reputation("nguyen", "uy_tin", 100, scope=scope)
+        self.assertGreater(simulation.social_attitude("ly", "nguyen"), 50)
+        later = simulation.record_favor("ly", "nguyen", "on_rescue", 7)
+        later_result = simulation.respond_favor(later.id, "nguyen", "accept")
+        self.assertEqual(later_result["status"], "fulfilled")
 
     def test_influence_depends_on_issue(self) -> None:
         simulation = self.make_simulation()
