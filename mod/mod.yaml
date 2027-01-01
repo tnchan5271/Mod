@@ -1,0 +1,10 @@
+id: thien_dao
+name: Thiên Đạo
+version: 0.1.0
+api_version: 1
+game_version: 0.3.6
+author: Thien Dao Team
+description: >-
+  Technical spike cho Thiên Đạo — Immortal Dynasties trên Mod API v1.
+  Hiện chỉ đọc state và mô phỏng giao dịch trên bản draft; chưa ghi save thật.
+script: main.js

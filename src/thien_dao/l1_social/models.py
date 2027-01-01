@@ -1,0 +1,296 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from ..kernel.constants import POWER_SOURCES
+
+
+@dataclass
+class Memory:
+    year: int
+    kind: str
+    summary: str
+    weight: int = 1
+
+
+@dataclass
+class Goal:
+    id: str
+    kind: str
+    target: str
+    required: int = 100
+    progress: int = 0
+    completed: bool = False
+
+
+@dataclass
+class Order:
+    id: str
+    issuer_id: str
+    assignee_id: str
+    kind: str
+    target: str
+    required: int = 100
+    progress: int = 0
+    status: str = "pending"
+
+
+@dataclass
+class SocialRole:
+    id: str
+    kind: str
+    organization_id: str | None = None
+    terms: dict[str, Any] = field(default_factory=dict)
+    since_year: int = 0
+    expires_year: int | None = None
+    active: bool = True
+
+
+@dataclass
+class PersonalContract:
+    id: str
+    patron_id: str
+    client_id: str
+    kind: str
+    start_year: int
+    duration_years: int
+    terms: dict[str, Any] = field(default_factory=dict)
+    status: str = "offered"
+    role_id: str | None = None
+
+
+@dataclass
+class Favor:
+    id: str
+    creditor_id: str
+    debtor_id: str
+    kind: str
+    weight: int = 1
+    year: int = 0
+    status: str = "open"
+
+
+@dataclass
+class ReputationChange:
+    id: str
+    character_id: str
+    dimension: str
+    amount: int
+    scope: str
+    year: int
+    deliver_year: int
+    witness_ids: list[str] = field(default_factory=list)
+    status: str = "pending"
+
+
+@dataclass
+class PersonalLegacy:
+    id: str
+    owner_id: str
+    kind: str
+    target_id: str | None = None
+    terms: dict[str, Any] = field(default_factory=dict)
+    year: int = 0
+    status: str = "open"
+    claimed_by: str | None = None
+
+
+@dataclass
+class Party:
+    id: str
+    name: str
+    leader_id: str
+    member_ids: list[str] = field(default_factory=list)
+    created_year: int = 0
+
+
+@dataclass
+class PartyInvitation:
+    id: str
+    party_id: str
+    invitee_id: str
+    year: int
+    status: str = "pending"
+
+
+@dataclass
+class PartyTask:
+    id: str
+    party_id: str
+    kind: str
+    target: str
+    required: int = 100
+    progress: int = 0
+    status: str = "open"
+    accepted_by: list[str] = field(default_factory=list)
+    declined_by: list[str] = field(default_factory=list)
+
+
+@dataclass
+class ElderSeat:
+    id: str
+    character_id: str
+    domain: str
+    appointed_year: int
+    term_years: int
+    status: str = "active"
+
+
+@dataclass
+class Character:
+    id: str
+    name: str
+    role: str
+    age: int = 20
+    cultivation: int = 100
+    administration: int = 50
+    combat: int = 50
+    crafting: int = 50
+    ambition: int = 50
+    traits: list[str] = field(default_factory=list)
+    power: dict[str, float] = field(
+        default_factory=lambda: {source: 0.0 for source in POWER_SOURCES}
+    )
+    inventory: dict[str, int] = field(default_factory=dict)
+    loyalty: dict[str, int] = field(
+        default_factory=lambda: {"sect": 50, "master": 50, "clan": 50, "tan_tu": 50}
+    )
+    satisfaction: int = 50
+    grievance: int = 0
+    clan_id: str | None = None
+    branch_id: str | None = None
+    master_id: str | None = None
+    lineage_id: str | None = None
+    faction_id: str | None = None
+    affiliation: str = "sect"
+    tan_tu_id: str | None = None
+    party_id: str | None = None
+    alive: bool = True
+    secluded_until: int | None = None
+    memories: list[Memory] = field(default_factory=list)
+    legitimacy: dict[str, int] = field(default_factory=dict)
+    goals: list[Goal] = field(default_factory=list)
+    social_roles: list[SocialRole] = field(default_factory=list)
+    reputation: dict[str, dict[str, int]] = field(default_factory=dict)
+    titles: list[str] = field(default_factory=list)
+    achievements: dict[str, int] = field(default_factory=dict)
+    secrets: dict[str, Any] = field(default_factory=dict)
+    bloodline: dict[str, int] = field(default_factory=dict)
+
+    def is_active(self, year: int) -> bool:
+        return self.alive and (
+            self.secluded_until is None or year >= self.secluded_until
+        )
+
+
+@dataclass
+class Branch:
+    id: str
+    name: str
+    leader_id: str
+    inventory: dict[str, int] = field(
+        default_factory=lambda: {"herb": 40, "pill": 0}
+    )
+    treasury: int = 100
+    ledger: list[dict[str, Any]] = field(default_factory=list)
+
+
+@dataclass
+class Faction:
+    id: str
+    name: str
+    military: int = 100
+    territory_defense: int = 50
+    attitude: int = 0
+    allied: bool = False
+    leader_id: str | None = None
+    treasury: int = 100
+    ledger: list[dict[str, Any]] = field(default_factory=list)
+
+
+@dataclass
+class VassalContract:
+    id: str
+    patron_id: str
+    vassal_type: str
+    vassal_id: str
+    terms: dict[str, Any] = field(default_factory=dict)
+    status: str = "offered"
+    start_year: int = 0
+    duration_years: int | None = None
+    war_consents: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass
+class Clan:
+    id: str
+    name: str
+    leader_id: str
+    treasury: int = 100
+    inventory: dict[str, int] = field(default_factory=dict)
+    vitality: int = 70
+    stability: int = 70
+    stage: str = "founding"
+    heir_id: str | None = None
+    ledger: list[dict[str, Any]] = field(default_factory=list)
+    family_laws: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class Marriage:
+    id: str
+    clan_id: str
+    spouse_clan_id: str
+    character_id: str
+    spouse_id: str
+    year: int = 0
+    status: str = "active"
+    character_consent: bool = False
+    spouse_consent: bool = False
+
+
+@dataclass
+class FamilyLink:
+    id: str
+    clan_id: str
+    parent_id: str
+    child_id: str
+    kind: str = "blood"
+    year: int = 0
+    active: bool = True
+
+
+@dataclass
+class TanTu:
+    id: str
+    name: str
+    leader_id: str | None = None
+    reputation: int = 50
+
+
+@dataclass
+class Contract:
+    branch_id: str
+    tribute_rate: float = 0.25
+    military_obligation: int = 20
+    production_obligation: int = 5
+    autonomy: float = 0.5
+
+
+@dataclass
+class Sect:
+    id: str
+    name: str
+    master_id: str
+    regent_id: str | None = None
+    treasury: int = 1000
+    policies: dict[str, Any] = field(default_factory=dict)
+    ledger: list[dict[str, Any]] = field(default_factory=list)
+    history: list[dict[str, Any]] = field(default_factory=list)
+    inheritance: dict[str, str] = field(default_factory=dict)
+    delegations: dict[str, str] = field(default_factory=dict)
+    vitality: int = 70
+    stability: int = 70
+    stage: str = "founding"
+    inventory: dict[str, int] = field(default_factory=dict)
