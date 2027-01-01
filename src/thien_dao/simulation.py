@@ -182,6 +182,79 @@ class Simulation:
         )
         return result
 
+    def _validate_contract_changes(self, changes: dict[str, Any]) -> None:
+        if not changes:
+            raise ValueError("Contract changes cannot be empty")
+        for key, value in changes.items():
+            if key in {"tribute_rate", "autonomy"}:
+                if not isinstance(value, (int, float)) or isinstance(value, bool):
+                    raise ValueError(f"{key} must be a number")
+                if not 0.0 <= float(value) <= 1.0:
+                    raise ValueError(f"{key} must be between 0 and 1")
+            elif key in {"military_obligation", "production_obligation"}:
+                if not isinstance(value, int) or isinstance(value, bool) or value < 0:
+                    raise ValueError(f"{key} must be a non-negative integer")
+            else:
+                raise ValueError(f"Unknown contract field: {key}")
+
+    def renegotiate_contract(
+        self, branch_id: str, changes: dict[str, Any]
+    ) -> dict[str, Any]:
+        if branch_id not in self.contracts:
+            raise KeyError(branch_id)
+        self._validate_contract_changes(changes)
+        contract = self.contracts[branch_id]
+        branch = self.branches[branch_id]
+        leader = self.characters.get(branch.leader_id)
+        if leader is None or not leader.is_active(self.year):
+            raise ValueError("Branch leader is not active")
+        score = (
+            50
+            + (leader.loyalty.get("sect", 50) - 50) // 3
+            + (leader.loyalty.get("master", 50) - 50) // 4
+            + (leader.satisfaction - 50) // 5
+        )
+        for key, value in changes.items():
+            current = getattr(contract, key)
+            if key in {"tribute_rate", "military_obligation", "production_obligation"}:
+                if float(value) < float(current):
+                    score += 10
+                elif float(value) > float(current):
+                    score -= 10
+            elif key == "autonomy":
+                if value > current:
+                    score += 10
+                elif value < current:
+                    score -= 10
+        score = _clamp(score)
+        accepted = score >= 55
+        result = {
+            "accepted": accepted,
+            "branch_id": branch_id,
+            "leader_id": leader.id,
+            "score": score,
+            "changes": dict(changes),
+        }
+        if accepted:
+            for key, value in changes.items():
+                setattr(contract, key, value)
+            leader.grievance = _clamp(leader.grievance - 5)
+            leader.satisfaction = _clamp(leader.satisfaction + 5)
+            self.record_history(
+                "contract_renegotiated",
+                self.sect.master_id,
+                f"{branch.name} accepted contract changes",
+            )
+        else:
+            leader.grievance = _clamp(leader.grievance + 15)
+            leader.satisfaction = _clamp(leader.satisfaction - 5)
+            self.record_history(
+                "contract_rejected",
+                leader.id,
+                f"{branch.name} rejected contract changes",
+            )
+        return result
+
     def produce(self) -> None:
         for branch in self.branches.values():
             leader = self.characters.get(branch.leader_id)

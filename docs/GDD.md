@@ -136,7 +136,7 @@ AI quản trị theo bốn cấp: người chơi đặt chiến lược, hội �
 
 Kịch bản: người chơi bổ nhiệm nhân sự, thiết lập chính sách rồi bế quan 50 năm. Khi xuất quan, kết quả phụ thuộc vào nhân sự, chính sách và biến cố thực sự xảy ra.
 
-Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách và biểu quyết hội đồng, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
+Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách, biểu quyết hội đồng và đàm phán khế ước, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
 
 ## 13. Lộ trình
 

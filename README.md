@@ -7,6 +7,7 @@ Prototype cho một lớp mod chiến lược tu tiên trên Vạn Kiếp Tu Ti�
 - GDD định hướng v0.1 và checklist technical spike đã có trong `docs/`.
 - Lõi vertical slice là mô phỏng Python độc lập với game, chưa kết nối API hoặc sửa save của Vạn Kiếp Tu Tiên.
 - Đã có policy engine, council vote, tribute cap và production reserve; chính sách tác động tới kinh tế và bất mãn.
+- Đã có đàm phán khế ước: NPC chấp nhận hoặc từ chối dựa trên lợi ích và quan hệ.
 - Chưa có cơ chế nào được khẳng định là tương thích với game cho tới khi technical spike hoàn tất.
 
 ## Chạy kiểm tra

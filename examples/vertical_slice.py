@@ -213,6 +213,9 @@ def build_simulation() -> Simulation:
 
 if __name__ == "__main__":
     simulation = build_simulation()
+    contract_result = simulation.renegotiate_contract(
+        "branch_cloud", {"tribute_rate": 0.3, "autonomy": 0.35}
+    )
     simulation.set_policy("tribute_rate_cap", 0.3)
     simulation.set_policy("production_reserve", 2)
     simulation.seclude("player", 50)
@@ -225,6 +228,7 @@ if __name__ == "__main__":
                 "npc_count": len(simulation.characters),
                 "treasury": simulation.sect.treasury,
                 "policies": simulation.sect.policies,
+                "contract_result": contract_result,
                 "master_influence_after_return": influence.get("player"),
                 "regent_after_return": simulation.sect.regent_id,
                 "history_events": len(simulation.sect.history),

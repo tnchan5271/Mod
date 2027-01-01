@@ -177,6 +177,40 @@ class SimulationTest(unittest.TestCase):
         self.assertTrue(approved["passed"])
         self.assertEqual(simulation.sect.policies["tribute_rate_cap"], 0.2)
 
+    def test_contract_renegotiation_accepts_beneficial_changes(self) -> None:
+        simulation = self.make_simulation()
+        result = simulation.renegotiate_contract(
+            "branch_cloud", {"tribute_rate": 0.2, "autonomy": 0.5}
+        )
+        contract = simulation.contracts["branch_cloud"]
+        self.assertTrue(result["accepted"])
+        self.assertEqual(contract.tribute_rate, 0.2)
+        self.assertEqual(contract.autonomy, 0.5)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("contract_renegotiated", kinds)
+
+    def test_contract_renegotiation_rejects_burdensome_changes(self) -> None:
+        simulation = self.make_simulation()
+        result = simulation.renegotiate_contract(
+            "branch_cloud", {"military_obligation": 40}
+        )
+        leader = simulation.characters["ly"]
+        self.assertFalse(result["accepted"])
+        self.assertEqual(simulation.contracts["branch_cloud"].military_obligation, 20)
+        self.assertEqual(leader.grievance, 15)
+        self.assertEqual(leader.satisfaction, 45)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("contract_rejected", kinds)
+
+    def test_contract_renegotiation_validates_changes(self) -> None:
+        simulation = self.make_simulation()
+        with self.assertRaises(ValueError):
+            simulation.renegotiate_contract("branch_cloud", {})
+        with self.assertRaises(ValueError):
+            simulation.renegotiate_contract("branch_cloud", {"tribute_rate": 1.5})
+        with self.assertRaises(ValueError):
+            simulation.renegotiate_contract("branch_cloud", {"unknown": 1})
+
     def test_seclusion_installs_regent_and_ends_automatically(self) -> None:
         simulation = self.make_simulation()
         simulation.seclude("player", 5)
