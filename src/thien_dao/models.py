@@ -149,6 +149,7 @@ class Character:
     memories: list[Memory] = field(default_factory=list)
     legitimacy: dict[str, int] = field(default_factory=dict)
     goals: list[Goal] = field(default_factory=list)
+    secrets: dict[str, Any] = field(default_factory=dict)
 
     def is_active(self, year: int) -> bool:
         return self.alive and (

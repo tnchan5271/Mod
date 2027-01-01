@@ -551,6 +551,43 @@ class SimulationTest(unittest.TestCase):
                 war["war_id"], support_branch_id="branch_cloud", pill_support=1
             )
 
+    def test_observe_hides_secrets_without_intel(self) -> None:
+        simulation = self.make_simulation()
+        simulation.characters["ly"].secrets = {"real_power": 500, "lifespan": 30}
+        public = simulation.observe_character("player", "ly")
+        self.assertEqual(public["name"], "Ly")
+        self.assertEqual(public["intel"]["confidence"], 0)
+        self.assertEqual(public["intel"]["secrets"], {})
+        self.assertNotIn("real_power", public)
+
+    def test_gather_intelligence_reveals_secrets(self) -> None:
+        simulation = self.make_simulation()
+        ly = simulation.characters["ly"]
+        ly.secrets = {"real_power": 500, "lifespan": 30, "plan": "rebel"}
+        result = simulation.issue_order(
+            "player", "tran", "gather_intelligence", "ly", required=5
+        )
+        self.assertTrue(result["accepted"])
+        order = simulation.orders[result["order_id"]]
+        simulation.update_orders()
+        self.assertEqual(order.status, "completed")
+        after = simulation.observe_character("player", "ly")
+        self.assertEqual(after["intel"]["secrets"], ly.secrets)
+        self.assertEqual(after["intel"]["confidence"], 55)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("intel_gathered", kinds)
+
+    def test_intelligence_order_validation(self) -> None:
+        simulation = self.make_simulation()
+        with self.assertRaises(KeyError):
+            simulation.issue_order("player", "tran", "gather_intelligence", "missing")
+        with self.assertRaises(ValueError):
+            simulation.issue_order("player", "tran", "gather_intelligence", "tran")
+        with self.assertRaises(KeyError):
+            simulation.observe_character("missing", "ly")
+        with self.assertRaises(KeyError):
+            simulation.observe_character("player", "missing")
+
     def test_seclusion_installs_regent_and_ends_automatically(self) -> None:
         simulation = self.make_simulation()
         simulation.seclude("player", 5)
@@ -585,6 +622,8 @@ class SimulationTest(unittest.TestCase):
         )
         simulation.factions["enemy"] = Faction("enemy", "Enemy Sect")
         simulation.declare_war("enemy")
+        simulation.characters["ly"].secrets = {"real_power": 500}
+        simulation.issue_order("player", "tran", "gather_intelligence", "ly", required=5)
         simulation.seclude("player", 3)
         simulation.run_years(2)
         with tempfile.TemporaryDirectory() as directory:

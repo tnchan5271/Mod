@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import random
+from copy import deepcopy
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -51,6 +52,7 @@ class Simulation:
         self.territories: dict[str, Territory] = {}
         self.factions: dict[str, Faction] = {}
         self.wars: dict[str, War] = {}
+        self.intelligence: dict[str, dict[str, dict[str, Any]]] = {}
 
     def _score(self, character: Character, issue: str) -> float:
         weights = ISSUE_WEIGHTS[issue]
@@ -397,7 +399,7 @@ class Simulation:
             raise ValueError("Assignee is not active")
         if issuer_id == assignee_id:
             raise ValueError("Cannot assign an order to yourself")
-        if kind not in {"produce_pills", "train_troops"}:
+        if kind not in {"produce_pills", "train_troops", "gather_intelligence"}:
             raise ValueError(f"Unknown order kind: {kind}")
         if not target:
             raise ValueError("Order target cannot be empty")
@@ -405,6 +407,11 @@ class Simulation:
             raise ValueError("Order required progress must be a positive integer")
         if kind == "produce_pills" and target not in self.branches:
             raise KeyError(target)
+        if kind == "gather_intelligence":
+            if target not in self.characters:
+                raise KeyError(target)
+            if target == assignee_id:
+                raise ValueError("Cannot gather intelligence on yourself")
         score = (
             50
             + (assignee.loyalty.get("master", 50) - 50) // 3
@@ -412,7 +419,11 @@ class Simulation:
             + (assignee.satisfaction - 50) // 5
             + assignee.ambition // 10
         )
-        domain = "production" if kind == "produce_pills" else "war"
+        domain = {
+            "produce_pills": "production",
+            "train_troops": "war",
+            "gather_intelligence": "sect_leadership",
+        }[kind]
         if self.sect.delegations.get(domain) == assignee_id:
             score += 10
         score = _clamp(score)
@@ -448,13 +459,54 @@ class Simulation:
     def _order_gain(self, assignee: Character, order: Order) -> int:
         if order.kind == "produce_pills":
             gain = max(1, assignee.crafting // 20)
-        else:
+        elif order.kind == "train_troops":
             gain = max(1, assignee.combat // 20)
             if "hieu_chien" in assignee.traits:
                 gain += 2
+        else:
+            gain = max(1, assignee.administration // 2)
         if "can_trong" in assignee.traits:
             gain = max(1, gain - 1)
         return gain
+
+    def reveal_intelligence(
+        self, observer_id: str, target_id: str
+    ) -> dict[str, Any]:
+        observer = self.characters.get(observer_id)
+        if observer is None:
+            raise KeyError(observer_id)
+        target = self.characters.get(target_id)
+        if target is None:
+            raise KeyError(target_id)
+        confidence = _clamp(30 + observer.administration // 2)
+        info = {
+            "year": self.year,
+            "confidence": confidence,
+            "secrets": deepcopy(target.secrets),
+        }
+        self.intelligence.setdefault(observer_id, {})[target_id] = info
+        return deepcopy(info)
+
+    def observe_character(self, observer_id: str, target_id: str) -> dict[str, Any]:
+        observer = self.characters.get(observer_id)
+        if observer is None:
+            raise KeyError(observer_id)
+        target = self.characters.get(target_id)
+        if target is None:
+            raise KeyError(target_id)
+        result = {
+            "id": target.id,
+            "name": target.name,
+            "role": target.role,
+            "cultivation": target.cultivation,
+            "age": target.age,
+            "alive": target.alive,
+            "intel": {"confidence": 0, "secrets": {}},
+        }
+        intel = self.intelligence.get(observer_id, {}).get(target_id)
+        if intel is not None:
+            result["intel"] = deepcopy(intel)
+        return result
 
     def update_orders(self) -> None:
         for order in list(self.orders.values()):
@@ -489,6 +541,13 @@ class Simulation:
             if order.kind == "train_troops":
                 assignee.power["military"] = (
                     assignee.power.get("military", 0) + max(1, order.required // 10)
+                )
+            elif order.kind == "gather_intelligence":
+                self.reveal_intelligence(order.issuer_id, order.target)
+                self.record_history(
+                    "intel_gathered",
+                    order.issuer_id,
+                    f"{order.issuer_id} gathered intelligence on {order.target}",
                 )
             self.record_history(
                 "order_completed",
@@ -1221,6 +1280,7 @@ class Simulation:
             "wars": {
                 war_id: asdict(war) for war_id, war in self.wars.items()
             },
+            "intelligence": deepcopy(self.intelligence),
             "random_state": self.random.getstate(),
         }
 
@@ -1261,6 +1321,7 @@ class Simulation:
         simulation.wars = {
             war_id: War(**raw) for war_id, raw in data.get("wars", {}).items()
         }
+        simulation.intelligence = deepcopy(data.get("intelligence", {}))
         simulation.random.setstate(_tupleize(data["random_state"]))
         return simulation
 

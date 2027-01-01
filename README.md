@@ -15,6 +15,7 @@ Prototype cho một lớp mod chiến lược tu tiên trên Vạn Kiếp Tu Ti�
 - Đã có Order System: NPC nhận hoặc từ chối lệnh, tiến triển theo năng lực và hoàn thành tạo hiệu ứng thật.
 - Đã có lãnh địa với công trình, chuyên môn, sản xuất linh thảo và suy kiệt tài nguyên.
 - Đã có chiến tranh với faction ngoài, hỗ trợ đan dược, loot và tổn thất military.
+- Đã có tình báo: secrets bị che cho tới khi lệnh gather_intelligence hoàn thành.
 - Chưa có cơ chế nào được khẳng định là tương thích với game cho tới khi technical spike hoàn tất.
 
 ## Chạy kiểm tra
@@ -31,6 +32,7 @@ PYTHONPATH=src python3 examples/delegation.py
 PYTHONPATH=src python3 examples/orders.py
 PYTHONPATH=src python3 examples/territory.py
 PYTHONPATH=src python3 examples/war.py
+PYTHONPATH=src python3 examples/intelligence.py
 ```
 
 ## Cấu trúc
@@ -49,6 +51,7 @@ examples/delegation.py      Kịch bản ủy quyền và nhiếp chính
 examples/orders.py          Kịch bản giao lệnh cho NPC
 examples/territory.py       Kịch bản lãnh địa, công trình và suy kiệt
 examples/war.py             Kịch bản khai chiến và hỗ trợ đan dược
+examples/intelligence.py    Kịch bản thu thập và mở khóa tình báo
 ```
 
 ## Nguyên tắc thiết kế
