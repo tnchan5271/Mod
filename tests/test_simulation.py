@@ -194,6 +194,7 @@ class SimulationTest(unittest.TestCase):
             "parties",
             "party_invitations",
             "party_tasks",
+            "elder_seats",
         ):
             legacy.pop(key, None)
         for raw in legacy["characters"].values():
@@ -442,6 +443,38 @@ class SimulationTest(unittest.TestCase):
         self.assertEqual(
             simulation.patron_influence("nguyen", "sect_leadership"), 0
         )
+
+    def test_elder_seat_scopes_council_and_save(self) -> None:
+        simulation = self.make_simulation()
+        simulation.appoint_elder("ly", "resource_distribution", 2)
+        members = simulation.council_members("resource_distribution")
+        self.assertEqual({member.id for member in members}, {"player", "ly"})
+        vote = simulation.council_vote("tribute_rate_cap", 0.2)
+        self.assertEqual(set(vote["votes"]), {"player", "ly"})
+        with self.assertRaises(ValueError):
+            simulation.delegate_authority("resource_distribution", "tran")
+        self.add_tan_tu(simulation, "nguyen")
+        with self.assertRaises(ValueError):
+            simulation.appoint_elder("nguyen", "war")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "elder_save.json"
+            simulation.save(path)
+            loaded = Simulation.load(path)
+        self.assertEqual(loaded.snapshot(), simulation.snapshot())
+
+    def test_elder_term_expiration_revokes_delegation(self) -> None:
+        simulation = self.make_simulation()
+        tran = simulation.characters["tran"]
+        tran.loyalty = {"sect": 100, "master": 100, "clan": 70}
+        tran.satisfaction = 100
+        tran.ambition = 100
+        seat = simulation.appoint_elder("tran", "war", 1)
+        result = simulation.delegate_authority("war", "tran")
+        self.assertTrue(result["accepted"])
+        self.assertEqual(simulation.sect.delegations["war"], "tran")
+        simulation.run_years(1)
+        self.assertEqual(seat.status, "expired")
+        self.assertNotIn("war", simulation.sect.delegations)
 
     def test_influence_depends_on_issue(self) -> None:
         simulation = self.make_simulation()

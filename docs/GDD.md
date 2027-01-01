@@ -122,6 +122,10 @@ Patron được tái sử dụng `PersonalContract`: `patron_contracts` liệt k
 
 Thể chế được tổ hợp từ luật kế nhiệm, tài sản, phân phối, quân sự và truyền thừa. Thay đổi luật là hành động chính trị: nhóm đang hưởng lợi có thể phản đối hoặc liên kết chống lại người chơi.
 
+### Hội đồng trưởng lão theo domain
+
+`ElderSeat` gắn một NPC với một authority domain và nhiệm kỳ. Khi có seat, `council_members(domain)` chỉ gồm chưởng môn và trưởng lão còn hiệu lực của domain đó; delegation chỉ được giao cho người đang giữ seat tương ứng. Hết nhiệm kỳ, seat chuyển `expired` và delegation do người đó nắm sẽ bị thu hồi. Khi registry seat rỗng, hệ thống giữ fallback role-based cũ để tương thích save và prototype trước R2.5.
+
 ## 8. Bế quan và nhiếp chính
 
 Trước khi bế quan, người chơi có thể chỉ định:
@@ -170,7 +174,7 @@ AI quản trị theo bốn cấp: người chơi đặt chiến lược, hội �
 
 Kịch bản: người chơi bổ nhiệm nhân sự, thiết lập chính sách rồi bế quan 50 năm. Khi xuất quan, kết quả phụ thuộc vào nhân sự, chính sách và biến cố thực sự xảy ra.
 
-Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách, biểu quyết hội đồng, đàm phán khế ước, phân quyền thừa kế, chính danh và kế nhiệm, mục tiêu cá nhân và ký ức NPC, xung đột tông môn–gia tộc, tán tu độc lập, social role đa vai trò, personal contract, favor, world event, personal legacy, scoped reputation, titles, social attitude, parties, party tasks và patron influence, ủy quyền và nhiếp chính, hệ thống lệnh, lãnh địa và công trình, chiến tranh, tình báo, ngoại giao, Đạo Mạch và vòng đời thế lực, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
+Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách, biểu quyết hội đồng, đàm phán khế ước, phân quyền thừa kế, chính danh và kế nhiệm, mục tiêu cá nhân và ký ức NPC, xung đột tông môn–gia tộc, tán tu độc lập, social role đa vai trò, personal contract, favor, world event, personal legacy, scoped reputation, titles, social attitude, parties, party tasks, patron influence và elder seats, ủy quyền và nhiếp chính, hệ thống lệnh, lãnh địa và công trình, chiến tranh, tình báo, ngoại giao, Đạo Mạch và vòng đời thế lực, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
 
 ### Vertical slice đề xuất — Một đời tán tu
 

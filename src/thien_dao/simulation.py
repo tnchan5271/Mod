@@ -21,6 +21,7 @@ from .models import (
     Character,
     Clan,
     Contract,
+    ElderSeat,
     Faction,
     Goal,
     Memory,
@@ -74,6 +75,7 @@ class Simulation:
         self.parties: dict[str, Party] = {}
         self.party_invitations: dict[str, PartyInvitation] = {}
         self.party_tasks: dict[str, PartyTask] = {}
+        self.elder_seats: dict[str, ElderSeat] = {}
         self.intelligence: dict[str, dict[str, dict[str, Any]]] = {}
 
     def _score(self, character: Character, issue: str) -> float:
@@ -717,23 +719,108 @@ class Simulation:
         )
         return {"passed": True, "support": 100.0, "total": 100.0, "votes": {}}
 
+    def appoint_elder(
+        self, character_id: str, domain: str, term_years: int = 10
+    ) -> ElderSeat:
+        if domain not in AUTHORITY_DOMAINS:
+            raise ValueError(f"Unknown authority domain: {domain}")
+        character = self._get_active_character(character_id)
+        if character.affiliation == "tan_tu":
+            raise ValueError("Tan tu cannot hold a sect elder seat")
+        if character_id == self.sect.master_id:
+            raise ValueError("Sect master does not need an elder seat")
+        if (
+            not isinstance(term_years, int)
+            or isinstance(term_years, bool)
+            or term_years <= 0
+        ):
+            raise ValueError("Elder term must be a positive integer")
+        if any(
+            seat.character_id == character_id
+            and seat.domain == domain
+            and seat.status == "active"
+            for seat in self.elder_seats.values()
+        ):
+            raise ValueError("Character already holds this elder seat")
+        seat = ElderSeat(
+            id=f"elder_seat_{len(self.elder_seats)}",
+            character_id=character_id,
+            domain=domain,
+            appointed_year=self.year,
+            term_years=term_years,
+        )
+        self.elder_seats[seat.id] = seat
+        if character.role not in {"master", "branch_leader"}:
+            character.role = "elder"
+        self.record_history(
+            "elder_appointed",
+            self.sect.master_id,
+            f"{character.name} appointed to {domain}",
+        )
+        return seat
+
+    def revoke_elder(self, seat_id: str) -> dict[str, Any]:
+        seat = self.elder_seats.get(seat_id)
+        if seat is None:
+            raise KeyError(seat_id)
+        if seat.status != "active":
+            raise ValueError("Elder seat is not active")
+        seat.status = "revoked"
+        if self.sect.delegations.get(seat.domain) == seat.character_id:
+            self.revoke_authority(seat.domain)
+        self.record_history(
+            "elder_revoked", seat.character_id, f"{seat.domain} seat revoked"
+        )
+        return {"status": seat.status, "seat_id": seat_id}
+
+    def update_elder_seats(self) -> None:
+        for seat in list(self.elder_seats.values()):
+            if seat.status != "active":
+                continue
+            if self.year < seat.appointed_year + seat.term_years:
+                continue
+            seat.status = "expired"
+            if self.sect.delegations.get(seat.domain) == seat.character_id:
+                self.revoke_authority(seat.domain)
+            self.record_history(
+                "elder_expired", seat.character_id, f"{seat.domain} seat expired"
+            )
+
+    def council_members(self, domain: str | None = None) -> list[Character]:
+        if not self.elder_seats:
+            return [
+                character
+                for character in self.characters.values()
+                if character.is_active(self.year)
+                and character.affiliation != "tan_tu"
+                and character.role in {"master", "elder", "branch_leader"}
+            ]
+        member_ids = {
+            seat.character_id
+            for seat in self.elder_seats.values()
+            if seat.status == "active"
+            and (domain is None or seat.domain == domain)
+        }
+        if self.sect.master_id in self.characters:
+            member_ids.add(self.sect.master_id)
+        return [
+            self.characters[member_id]
+            for member_id in sorted(member_ids)
+            if self.characters[member_id].is_active(self.year)
+            and self.characters[member_id].affiliation != "tan_tu"
+        ]
+
     def council_vote(self, key: str, value: Any) -> dict[str, Any]:
         self._validate_policy(key, value)
-        voters = [
-            character
-            for character in self.characters.values()
-            if character.is_active(self.year)
-            and character.affiliation != "tan_tu"
-            and character.role in {"master", "elder", "branch_leader"}
-        ]
-        votes: dict[str, str] = {}
-        support_weight = 0.0
-        total_weight = 0.0
         issue = (
             "resource_distribution"
             if key in {"tribute_rate_cap", "production_reserve"}
             else "sect_leadership"
         )
+        voters = self.council_members(issue)
+        votes: dict[str, str] = {}
+        support_weight = 0.0
+        total_weight = 0.0
         influence = self.influence(issue, include_tan_tu=False)
         for voter in sorted(voters, key=lambda character: character.id):
             weight = max(1.0, self._score(voter, issue) / 10)
@@ -2202,6 +2289,16 @@ class Simulation:
             raise ValueError("Character is not active")
         if character.affiliation == "tan_tu":
             raise ValueError("Tan tu cannot receive sect authority")
+        if self.elder_seats:
+            authorized = {
+                seat.character_id
+                for seat in self.elder_seats.values()
+                if seat.status == "active" and seat.domain == domain
+            }
+            if character_id not in authorized:
+                raise ValueError(
+                    "Character does not hold an active elder seat for this domain"
+                )
         influence = self.influence(domain, include_tan_tu=False)
         score = (
             50
@@ -2415,6 +2512,7 @@ class Simulation:
             ):
                 self.exit_seclusion(character.id)
         self.update_social_roles()
+        self.update_elder_seats()
         self.update_territories()
         self.produce()
         self.collect_tribute()
@@ -2499,6 +2597,9 @@ class Simulation:
             "party_tasks": {
                 task_id: asdict(task) for task_id, task in self.party_tasks.items()
             },
+            "elder_seats": {
+                seat_id: asdict(seat) for seat_id, seat in self.elder_seats.items()
+            },
             "intelligence": deepcopy(self.intelligence),
             "random_state": self.random.getstate(),
         }
@@ -2578,6 +2679,10 @@ class Simulation:
         simulation.party_tasks = {
             task_id: PartyTask(**raw)
             for task_id, raw in data.get("party_tasks", {}).items()
+        }
+        simulation.elder_seats = {
+            seat_id: ElderSeat(**raw)
+            for seat_id, raw in data.get("elder_seats", {}).items()
         }
         simulation.intelligence = deepcopy(data.get("intelligence", {}))
         simulation.random.setstate(_tupleize(data["random_state"]))

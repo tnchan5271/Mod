@@ -243,6 +243,16 @@ class PartyTask:
 
 
 @dataclass
+class ElderSeat:
+    id: str
+    character_id: str
+    domain: str
+    appointed_year: int
+    term_years: int
+    status: str = "active"
+
+
+@dataclass
 class Character:
     id: str
     name: str
