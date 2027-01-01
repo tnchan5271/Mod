@@ -10,6 +10,7 @@ Prototype cho một lớp mod chiến lược tu tiên trên Vạn Kiếp Tu Ti�
 - Đã có đàm phán khế ước: NPC chấp nhận hoặc từ chối dựa trên lợi ích và quan hệ.
 - Đã có phân quyền thừa kế, tính chính danh và hội đồng công nhận kế vị.
 - Đã có mục tiêu cá nhân và ký ức NPC; hoàn thành mục tiêu tạo thay đổi thực tế về năng lực và quan hệ.
+- Đã có giải quyết xung đột tông môn–gia tộc: theo tông môn, theo gia tộc, hòa giải hoặc phản tông.
 - Chưa có cơ chế nào được khẳng định là tương thích với game cho tới khi technical spike hoàn tất.
 
 ## Chạy kiểm tra
@@ -21,6 +22,7 @@ PYTHONPATH=src python3 -m unittest discover -s tests -v
 PYTHONPATH=src python3 examples/vertical_slice.py
 PYTHONPATH=src python3 examples/succession.py
 PYTHONPATH=src python3 examples/goals.py
+PYTHONPATH=src python3 examples/conflict.py
 ```
 
 ## Cấu trúc
@@ -34,6 +36,7 @@ tests/                      Kiểm tra vertical slice
 examples/vertical_slice.py  Kịch bản bế quan 50 năm
 examples/succession.py      Kịch bản phân quyền thừa kế và kế vị
 examples/goals.py           Kịch bản mục tiêu cá nhân và ký ức NPC
+examples/conflict.py        Kịch bản xung đột tông môn–gia tộc
 ```
 
 ## Nguyên tắc thiết kế

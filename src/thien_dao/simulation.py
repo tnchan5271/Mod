@@ -578,6 +578,138 @@ class Simulation:
                     goal.completed = True
                     self._complete_goal(character, goal)
 
+    def resolve_conflict(
+        self, character_id: str, sect_order: str, clan_order: str
+    ) -> dict[str, Any]:
+        character = self.characters.get(character_id)
+        if character is None:
+            raise KeyError(character_id)
+        if not character.alive or not character.is_active(self.year):
+            raise ValueError("Character is not active")
+        if not sect_order or not clan_order:
+            raise ValueError("Conflict orders cannot be empty")
+        if sect_order == clan_order:
+            return {
+                "decision": "aligned",
+                "character_id": character_id,
+                "choice": sect_order,
+            }
+        traits = set(character.traits)
+        sect_score = float(character.loyalty.get("sect", 50))
+        clan_score = float(character.loyalty.get("clan", 50))
+        master_score = float(character.loyalty.get("master", 50))
+        if "trung_nghia" in traits:
+            sect_score += 15
+            master_score += 10
+        if "trong_tinh" in traits:
+            clan_score += 15
+        if "ho_doan" in traits:
+            clan_score += 10
+        if "tham_quyen" in traits:
+            sect_score += 5
+            master_score += 10
+        memory_multiplier = 0.5 if "vong_ân" in traits else 1.0
+        for memory in character.memories:
+            if memory.kind in {"punishment", "betrayal", "denied_successor"}:
+                sect_score -= memory.weight * 2 * memory_multiplier
+                master_score -= memory.weight * 2 * memory_multiplier
+            elif memory.kind in {"on_rescue", "on_teaching", "on_mentorship"}:
+                sect_score += memory.weight * 2
+                master_score += memory.weight * 2
+        mediate_score = (
+            40
+            + character.administration // 2
+            + (
+                character.loyalty.get("sect", 50)
+                + character.loyalty.get("clan", 50)
+            )
+            // 10
+        )
+        if "can_trong" in traits:
+            mediate_score += 10
+        if "hieu_chien" in traits:
+            mediate_score -= 10
+        defect_score = (
+            max(0.0, clan_score - sect_score)
+            + character.grievance // 2
+            + character.ambition // 4
+        )
+        if "trung_nghia" in traits:
+            defect_score -= 20
+        if (
+            clan_score >= sect_score + 20
+            and character.grievance >= 50
+            and master_score < 60
+            and defect_score >= 40
+        ):
+            decision = "defect_clan"
+        elif mediate_score >= max(sect_score, clan_score):
+            decision = "mediate"
+        elif clan_score > sect_score:
+            decision = "follow_clan"
+        else:
+            decision = "follow_sect"
+        scores = {
+            "sect": round(sect_score, 1),
+            "clan": round(clan_score, 1),
+            "master": round(master_score, 1),
+            "mediate": round(mediate_score, 1),
+            "defect": round(defect_score, 1),
+        }
+        if decision == "follow_sect":
+            character.loyalty["sect"] = _clamp(
+                character.loyalty.get("sect", 50) + 3
+            )
+            character.loyalty["clan"] = _clamp(
+                character.loyalty.get("clan", 50) - 2
+            )
+            character.grievance = _clamp(character.grievance + 5)
+        elif decision == "follow_clan":
+            character.loyalty["clan"] = _clamp(
+                character.loyalty.get("clan", 50) + 3
+            )
+            character.loyalty["sect"] = _clamp(
+                character.loyalty.get("sect", 50) - 2
+            )
+            character.satisfaction = _clamp(character.satisfaction + 5)
+            character.grievance = _clamp(character.grievance + 5)
+        elif decision == "mediate":
+            character.loyalty["sect"] = _clamp(
+                character.loyalty.get("sect", 50) + 1
+            )
+            character.loyalty["clan"] = _clamp(
+                character.loyalty.get("clan", 50) + 1
+            )
+            character.grievance = _clamp(character.grievance - 5)
+            character.satisfaction = _clamp(character.satisfaction + 3)
+        else:
+            character.loyalty["clan"] = _clamp(
+                character.loyalty.get("clan", 50) + 5
+            )
+            character.loyalty["sect"] = _clamp(
+                character.loyalty.get("sect", 50) - 10
+            )
+            character.loyalty["master"] = _clamp(
+                character.loyalty.get("master", 50) - 10
+            )
+            character.faction_id = character.clan_id or f"faction_{character.id}"
+            character.grievance = _clamp(character.grievance - 10)
+        history_kind = (
+            "defected_to_clan" if decision == "defect_clan" else "conflict_resolved"
+        )
+        self.record_history(
+            history_kind,
+            character_id,
+            f"{decision}: {sect_order} versus {clan_order}",
+        )
+        return {
+            "decision": decision,
+            "character_id": character_id,
+            "sect_order": sect_order,
+            "clan_order": clan_order,
+            "scores": scores,
+        }
+
     def seclude(self, character_id: str, years: int) -> None:
         character = self.characters.get(character_id)
         if character is None:

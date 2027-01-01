@@ -293,6 +293,49 @@ class SimulationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             simulation.add_memory("ly", "punishment", "Invalid", weight=0)
 
+    def test_conflict_resolution_follows_clan(self) -> None:
+        simulation = self.make_simulation()
+        ly = simulation.characters["ly"]
+        ly.traits = ["trong_tinh", "ho_doan"]
+        result = simulation.resolve_conflict("ly", "attack_clan", "defend_clan")
+        self.assertEqual(result["decision"], "follow_clan")
+        self.assertEqual(ly.loyalty["clan"], 98)
+        self.assertEqual(ly.loyalty["sect"], 58)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("conflict_resolved", kinds)
+
+    def test_conflict_resolution_can_defect_to_clan(self) -> None:
+        simulation = self.make_simulation()
+        ly = simulation.characters["ly"]
+        ly.traits = ["trong_tinh", "ho_doan"]
+        ly.grievance = 60
+        result = simulation.resolve_conflict("ly", "attack_clan", "defend_clan")
+        self.assertEqual(result["decision"], "defect_clan")
+        self.assertEqual(ly.faction_id, "clan_ly")
+        self.assertEqual(ly.loyalty["sect"], 50)
+        self.assertEqual(ly.loyalty["master"], 36)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("defected_to_clan", kinds)
+
+    def test_conflict_resolution_can_mediate(self) -> None:
+        simulation = self.make_simulation()
+        tran = simulation.characters["tran"]
+        tran.traits = ["can_trong"]
+        result = simulation.resolve_conflict("tran", "attack_clan", "defend_clan")
+        self.assertEqual(result["decision"], "mediate")
+        self.assertEqual(tran.loyalty["sect"], 86)
+        self.assertEqual(tran.loyalty["clan"], 71)
+        self.assertEqual(tran.satisfaction, 53)
+
+    def test_conflict_resolution_validation_and_alignment(self) -> None:
+        simulation = self.make_simulation()
+        with self.assertRaises(KeyError):
+            simulation.resolve_conflict("missing", "attack", "defend")
+        with self.assertRaises(ValueError):
+            simulation.resolve_conflict("ly", "", "defend")
+        aligned = simulation.resolve_conflict("ly", "defend", "defend")
+        self.assertEqual(aligned["decision"], "aligned")
+
     def test_seclusion_installs_regent_and_ends_automatically(self) -> None:
         simulation = self.make_simulation()
         simulation.seclude("player", 5)
