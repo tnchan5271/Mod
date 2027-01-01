@@ -21,6 +21,7 @@ from .models import (
     Character,
     Clan,
     Contract,
+    CraftRecipe,
     ElderSeat,
     Faction,
     Goal,
@@ -29,6 +30,7 @@ from .models import (
     Party,
     PartyInvitation,
     PartyTask,
+    ProductionBatch,
     PersonalContract,
     PersonalLegacy,
     Favor,
@@ -76,6 +78,8 @@ class Simulation:
         self.party_invitations: dict[str, PartyInvitation] = {}
         self.party_tasks: dict[str, PartyTask] = {}
         self.elder_seats: dict[str, ElderSeat] = {}
+        self.craft_recipes: dict[str, CraftRecipe] = {}
+        self.production_batches: dict[str, ProductionBatch] = {}
         self.intelligence: dict[str, dict[str, dict[str, Any]]] = {}
 
     def _score(self, character: Character, issue: str) -> float:
@@ -1909,6 +1913,203 @@ class Simulation:
             "loot": war.loot,
         }
 
+    def _production_inventory(
+        self, branch_id: str | None, character_id: str | None
+    ) -> dict[str, int]:
+        if (branch_id is None) == (character_id is None):
+            raise ValueError("Choose exactly one production owner")
+        if branch_id is not None:
+            branch = self.branches.get(branch_id)
+            if branch is None:
+                raise KeyError(branch_id)
+            return branch.inventory
+        character = self.characters.get(character_id)
+        if character is None:
+            raise KeyError(character_id)
+        return character.inventory
+
+    def register_recipe(
+        self,
+        recipe_id: str,
+        name: str,
+        inputs: dict[str, int],
+        outputs: dict[str, int],
+        skill: str = "crafting",
+        required_skill: int = 0,
+        duration_years: int = 1,
+    ) -> CraftRecipe:
+        if not recipe_id or recipe_id in self.craft_recipes:
+            raise ValueError("Recipe id must be unique and non-empty")
+        if not isinstance(name, str) or not name:
+            raise ValueError("Recipe name cannot be empty")
+        if not isinstance(skill, str) or not skill:
+            raise ValueError("Recipe skill cannot be empty")
+        if (
+            not isinstance(required_skill, int)
+            or isinstance(required_skill, bool)
+            or required_skill < 0
+        ):
+            raise ValueError("Required skill must be a non-negative integer")
+        if (
+            not isinstance(duration_years, int)
+            or isinstance(duration_years, bool)
+            or duration_years <= 0
+        ):
+            raise ValueError("Recipe duration must be a positive integer")
+        for label, values in (("inputs", inputs), ("outputs", outputs)):
+            if not isinstance(values, dict) or not values:
+                raise ValueError(f"Recipe {label} cannot be empty")
+            for item, count in values.items():
+                if (
+                    not isinstance(item, str)
+                    or not item
+                    or not isinstance(count, int)
+                    or isinstance(count, bool)
+                    or count <= 0
+                ):
+                    raise ValueError(f"Invalid recipe {label} item")
+        recipe = CraftRecipe(
+            id=recipe_id,
+            name=name,
+            inputs=deepcopy(inputs),
+            outputs=deepcopy(outputs),
+            skill=skill,
+            required_skill=required_skill,
+            duration_years=duration_years,
+        )
+        self.craft_recipes[recipe_id] = recipe
+        self.record_history(
+            "recipe_registered", self.sect.master_id, f"Registered {name}"
+        )
+        return recipe
+
+    def start_production(
+        self,
+        recipe_id: str,
+        quantity: int,
+        operator_id: str,
+        branch_id: str | None = None,
+        character_id: str | None = None,
+    ) -> ProductionBatch:
+        recipe = self.craft_recipes.get(recipe_id)
+        if recipe is None:
+            raise KeyError(recipe_id)
+        operator = self._get_active_character(operator_id)
+        if not isinstance(quantity, int) or isinstance(quantity, bool) or quantity <= 0:
+            raise ValueError("Production quantity must be a positive integer")
+        if (branch_id is None) == (character_id is None):
+            raise ValueError("Choose exactly one production owner")
+        if branch_id is not None:
+            branch = self.branches.get(branch_id)
+            if branch is None:
+                raise KeyError(branch_id)
+            if operator_id != branch.leader_id:
+                raise ValueError("Only the branch leader can use branch inventory")
+        else:
+            owner = self.characters.get(character_id)
+            if owner is None:
+                raise KeyError(character_id)
+            if operator_id != character_id:
+                raise ValueError("Personal production requires the owner as operator")
+        if getattr(operator, recipe.skill, 0) < recipe.required_skill:
+            raise ValueError("Operator skill is too low")
+        inventory = self._production_inventory(branch_id, character_id)
+        consumed = {
+            item: count * quantity for item, count in recipe.inputs.items()
+        }
+        for item, count in consumed.items():
+            if inventory.get(item, 0) < count:
+                raise ValueError(f"Insufficient {item}")
+        for item, count in consumed.items():
+            inventory[item] -= count
+        batch = ProductionBatch(
+            id=f"production_{len(self.production_batches)}",
+            recipe_id=recipe_id,
+            operator_id=operator_id,
+            quantity=quantity,
+            branch_id=branch_id,
+            character_id=character_id,
+            started_year=self.year,
+            consumed=consumed,
+        )
+        self.production_batches[batch.id] = batch
+        self.record_history(
+            "production_started",
+            operator_id,
+            f"{operator.name} started {recipe.name} x{quantity}",
+        )
+        return batch
+
+    def update_production(self) -> None:
+        for batch in list(self.production_batches.values()):
+            if batch.status != "active":
+                continue
+            recipe = self.craft_recipes.get(batch.recipe_id)
+            if recipe is None:
+                batch.status = "failed"
+                continue
+            operator = self.characters.get(batch.operator_id)
+            if operator is None or not operator.is_active(self.year):
+                continue
+            try:
+                inventory = self._production_inventory(
+                    batch.branch_id, batch.character_id
+                )
+            except KeyError:
+                batch.status = "failed"
+                continue
+            batch.progress += 1
+            required_years = recipe.duration_years * batch.quantity
+            if batch.progress < required_years:
+                continue
+            skill_value = getattr(operator, recipe.skill, 0)
+            bonus = min(
+                0.5, max(0.0, (skill_value - recipe.required_skill) / 200)
+            )
+            for item, count in recipe.outputs.items():
+                produced = max(
+                    1, int(count * batch.quantity * (1 + bonus) + 0.5)
+                )
+                inventory[item] = inventory.get(item, 0) + produced
+                batch.produced[item] = batch.produced.get(item, 0) + produced
+            batch.status = "completed"
+            batch.completed_year = self.year
+            self.record_history(
+                "production_completed",
+                batch.operator_id,
+                f"{operator.name} completed {recipe.name}",
+            )
+            self.record_world_event(
+                "production_completed",
+                f"{operator.name} completed {recipe.name}",
+                actor_ids=[batch.operator_id],
+                public=False,
+            )
+
+    def cancel_production(self, batch_id: str) -> dict[str, Any]:
+        batch = self.production_batches.get(batch_id)
+        if batch is None:
+            raise KeyError(batch_id)
+        if batch.status != "active":
+            raise ValueError("Production batch is not active")
+        try:
+            inventory = self._production_inventory(
+                batch.branch_id, batch.character_id
+            )
+        except KeyError as error:
+            batch.status = "failed"
+            raise ValueError("Production owner is unavailable") from error
+        for item, count in batch.consumed.items():
+            inventory[item] = inventory.get(item, 0) + count
+        batch.status = "cancelled"
+        batch.completed_year = self.year
+        self.record_history(
+            "production_cancelled",
+            batch.operator_id,
+            f"{batch.operator_id} cancelled {batch.recipe_id}",
+        )
+        return {"status": batch.status, "refunded": deepcopy(batch.consumed)}
+
     def produce(self) -> None:
         for branch in self.branches.values():
             leader = self.characters.get(branch.leader_id)
@@ -2515,6 +2716,7 @@ class Simulation:
         self.update_elder_seats()
         self.update_territories()
         self.produce()
+        self.update_production()
         self.collect_tribute()
         self.update_goals()
         self.update_orders()
@@ -2600,6 +2802,14 @@ class Simulation:
             "elder_seats": {
                 seat_id: asdict(seat) for seat_id, seat in self.elder_seats.items()
             },
+            "craft_recipes": {
+                recipe_id: asdict(recipe)
+                for recipe_id, recipe in self.craft_recipes.items()
+            },
+            "production_batches": {
+                batch_id: asdict(batch)
+                for batch_id, batch in self.production_batches.items()
+            },
             "intelligence": deepcopy(self.intelligence),
             "random_state": self.random.getstate(),
         }
@@ -2683,6 +2893,14 @@ class Simulation:
         simulation.elder_seats = {
             seat_id: ElderSeat(**raw)
             for seat_id, raw in data.get("elder_seats", {}).items()
+        }
+        simulation.craft_recipes = {
+            recipe_id: CraftRecipe(**raw)
+            for recipe_id, raw in data.get("craft_recipes", {}).items()
+        }
+        simulation.production_batches = {
+            batch_id: ProductionBatch(**raw)
+            for batch_id, raw in data.get("production_batches", {}).items()
         }
         simulation.intelligence = deepcopy(data.get("intelligence", {}))
         simulation.random.setstate(_tupleize(data["random_state"]))

@@ -195,12 +195,15 @@ class SimulationTest(unittest.TestCase):
             "party_invitations",
             "party_tasks",
             "elder_seats",
+            "craft_recipes",
+            "production_batches",
         ):
             legacy.pop(key, None)
         for raw in legacy["characters"].values():
             raw.pop("affiliation", None)
             raw.pop("tan_tu_id", None)
             raw.pop("party_id", None)
+            raw.pop("inventory", None)
             raw.pop("social_roles", None)
             raw.pop("reputation", None)
             raw.pop("titles", None)
@@ -209,6 +212,7 @@ class SimulationTest(unittest.TestCase):
         self.assertEqual(restored.characters["player"].affiliation, "sect")
         self.assertEqual(restored.characters["player"].social_roles, [])
         self.assertIsNone(restored.characters["player"].party_id)
+        self.assertEqual(restored.characters["player"].inventory, {})
         self.assertEqual(restored.characters["player"].reputation, {})
         self.assertEqual(restored.tan_tu, {})
 
@@ -475,6 +479,82 @@ class SimulationTest(unittest.TestCase):
         simulation.run_years(1)
         self.assertEqual(seat.status, "expired")
         self.assertNotIn("war", simulation.sect.delegations)
+
+    def test_personal_production_consumes_and_delivers(self) -> None:
+        simulation = self.make_simulation()
+        owner = self.add_tan_tu(simulation, "nguyen")
+        owner.inventory = {"herb": 10}
+        owner.crafting = 50
+        simulation.register_recipe(
+            "recovery",
+            "Hồi phục đan",
+            {"herb": 2},
+            {"pill": 1},
+            required_skill=50,
+            duration_years=1,
+        )
+        batch = simulation.start_production(
+            "recovery", 2, "nguyen", character_id="nguyen"
+        )
+        self.assertEqual(owner.inventory["herb"], 6)
+        self.assertEqual(batch.consumed["herb"], 4)
+        simulation.run_years(2)
+        self.assertEqual(batch.status, "completed")
+        self.assertEqual(owner.inventory["pill"], 2)
+        self.assertEqual(batch.produced["pill"], 2)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "industry_save.json"
+            simulation.save(path)
+            loaded = Simulation.load(path)
+        self.assertEqual(loaded.snapshot(), simulation.snapshot())
+
+    def test_branch_production_requires_leader_and_cancel_refunds(self) -> None:
+        simulation = self.make_simulation()
+        self.add_tan_tu(simulation, "nguyen")
+        branch = simulation.branches["branch_alchemy"]
+        branch.inventory = {"herb": 20, "pill": 0}
+        simulation.register_recipe(
+            "pill",
+            "Luyện đan",
+            {"herb": 2},
+            {"pill": 1},
+            required_skill=50,
+        )
+        with self.assertRaises(ValueError):
+            simulation.start_production(
+                "pill", 1, "nguyen", branch_id=branch.id
+            )
+        batch = simulation.start_production(
+            "pill", 1, "vuong", branch_id=branch.id
+        )
+        self.assertEqual(branch.inventory["herb"], 18)
+        result = simulation.cancel_production(batch.id)
+        self.assertEqual(result["status"], "cancelled")
+        self.assertEqual(branch.inventory["herb"], 20)
+        self.assertEqual(branch.inventory["pill"], 0)
+
+    def test_production_validates_skill_and_materials(self) -> None:
+        simulation = self.make_simulation()
+        owner = self.add_tan_tu(simulation, "nguyen")
+        owner.inventory = {"herb": 0}
+        owner.crafting = 0
+        simulation.register_recipe(
+            "recovery",
+            "Hồi phục đan",
+            {"herb": 2},
+            {"pill": 1},
+            required_skill=50,
+        )
+        with self.assertRaises(ValueError):
+            simulation.start_production(
+                "recovery", 1, "nguyen", character_id="nguyen"
+            )
+        owner.crafting = 50
+        with self.assertRaises(ValueError):
+            simulation.start_production(
+                "recovery", 1, "nguyen", character_id="nguyen"
+            )
+        self.assertEqual(owner.inventory["herb"], 0)
 
     def test_influence_depends_on_issue(self) -> None:
         simulation = self.make_simulation()

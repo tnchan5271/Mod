@@ -151,6 +151,10 @@ Một lệnh sản xuất đi qua nhu cầu, tồn kho, bí phương, nguyên li
 
 Các khủng hoảng mục tiêu: thiếu linh dược, đứt vận chuyển, độc quyền sản xuất, tích trữ, dùng công quỹ cho gia tộc, linh mạch suy kiệt và chi phí quân sự vượt ngân sách.
 
+### Recipe và production batch
+
+`CraftRecipe` định nghĩa input, output, kỹ năng yêu cầu và thời gian sản xuất; `ProductionBatch` ghi owner, operator, số lượng, tiến độ và nhật ký `consumed`/`produced`. `Character.inventory` là kho cá nhân, tách khỏi `Branch.inventory`; branch chỉ do branch leader vận hành, còn sản xuất cá nhân yêu cầu chính owner vận hành. Bắt đầu batch trừ toàn bộ input ngay, chỉ nhận output khi đủ năm và operator còn hoạt động. Hủy batch đang active hoàn trả input để tránh mất hoặc nhân bản tài sản; prototype không tạo vật phẩm từ hư không.
+
 ## 11. Chiến tranh, tình báo và AI
 
 Sức mạnh quân sự chia thành chiến lược, chiến dịch, chiến thuật và hậu cần. Đại năng có thể từ chối xuất chiến vì bế quan, thọ nguyên, thương thế hoặc bất đồng chính trị.
@@ -174,7 +178,7 @@ AI quản trị theo bốn cấp: người chơi đặt chiến lược, hội �
 
 Kịch bản: người chơi bổ nhiệm nhân sự, thiết lập chính sách rồi bế quan 50 năm. Khi xuất quan, kết quả phụ thuộc vào nhân sự, chính sách và biến cố thực sự xảy ra.
 
-Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách, biểu quyết hội đồng, đàm phán khế ước, phân quyền thừa kế, chính danh và kế nhiệm, mục tiêu cá nhân và ký ức NPC, xung đột tông môn–gia tộc, tán tu độc lập, social role đa vai trò, personal contract, favor, world event, personal legacy, scoped reputation, titles, social attitude, parties, party tasks, patron influence và elder seats, ủy quyền và nhiếp chính, hệ thống lệnh, lãnh địa và công trình, chiến tranh, tình báo, ngoại giao, Đạo Mạch và vòng đời thế lực, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
+Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách, biểu quyết hội đồng, đàm phán khế ước, phân quyền thừa kế, chính danh và kế nhiệm, mục tiêu cá nhân và ký ức NPC, xung đột tông môn–gia tộc, tán tu độc lập, social role đa vai trò, personal contract, favor, world event, personal legacy, scoped reputation, titles, social attitude, parties, party tasks, patron influence, elder seats, craft recipes và production batches, ủy quyền và nhiếp chính, hệ thống lệnh, lãnh địa và công trình, chiến tranh, tình báo, ngoại giao, Đạo Mạch và vòng đời thế lực, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
 
 ### Vertical slice đề xuất — Một đời tán tu
 

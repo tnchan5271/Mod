@@ -253,6 +253,33 @@ class ElderSeat:
 
 
 @dataclass
+class CraftRecipe:
+    id: str
+    name: str
+    inputs: dict[str, int]
+    outputs: dict[str, int]
+    skill: str = "crafting"
+    required_skill: int = 0
+    duration_years: int = 1
+
+
+@dataclass
+class ProductionBatch:
+    id: str
+    recipe_id: str
+    operator_id: str
+    quantity: int
+    branch_id: str | None = None
+    character_id: str | None = None
+    status: str = "active"
+    progress: int = 0
+    started_year: int = 0
+    completed_year: int | None = None
+    consumed: dict[str, int] = field(default_factory=dict)
+    produced: dict[str, int] = field(default_factory=dict)
+
+
+@dataclass
 class Character:
     id: str
     name: str
@@ -267,6 +294,7 @@ class Character:
     power: dict[str, float] = field(
         default_factory=lambda: {source: 0.0 for source in POWER_SOURCES}
     )
+    inventory: dict[str, int] = field(default_factory=dict)
     loyalty: dict[str, int] = field(
         default_factory=lambda: {"sect": 50, "master": 50, "clan": 50, "tan_tu": 50}
     )
