@@ -1,6 +1,7 @@
 from .authority import AuthorityMixin
 from .contracts import ContractMixin
 from .ownership import OwnershipMixin
+from .reputation import ReputationMixin
 from .relationships import RelationshipMixin
 from .models import (
     Branch,
@@ -49,6 +50,7 @@ __all__ = [
     "PersonalContract",
     "PersonalLegacy",
     "ReputationChange",
+    "ReputationMixin",
     "RelationshipMixin",
     "Sect",
     "SocialRole",
