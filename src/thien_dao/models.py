@@ -280,6 +280,29 @@ class ProductionBatch:
 
 
 @dataclass
+class TradeRoute:
+    id: str
+    name: str
+    source_type: str
+    source_id: str
+    target_type: str
+    target_id: str
+    transport_years: int = 1
+
+
+@dataclass
+class Shipment:
+    id: str
+    route_id: str
+    operator_id: str
+    items: dict[str, int]
+    status: str = "in_transit"
+    progress: int = 0
+    dispatched_year: int = 0
+    delivered_year: int | None = None
+
+
+@dataclass
 class Character:
     id: str
     name: str

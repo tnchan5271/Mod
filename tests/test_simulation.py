@@ -197,6 +197,8 @@ class SimulationTest(unittest.TestCase):
             "elder_seats",
             "craft_recipes",
             "production_batches",
+            "trade_routes",
+            "shipments",
         ):
             legacy.pop(key, None)
         for raw in legacy["characters"].values():
@@ -555,6 +557,70 @@ class SimulationTest(unittest.TestCase):
                 "recovery", 1, "nguyen", character_id="nguyen"
             )
         self.assertEqual(owner.inventory["herb"], 0)
+
+    def test_personal_shipment_consumes_and_delivers(self) -> None:
+        simulation = self.make_simulation()
+        sender = self.add_tan_tu(simulation, "nguyen")
+        recipient = self.add_tan_tu(simulation, "linh")
+        sender.inventory = {"herb": 10}
+        recipient.inventory = {}
+        route = simulation.create_trade_route(
+            "Mountain Road",
+            "character",
+            "nguyen",
+            "character",
+            "linh",
+            transport_years=2,
+        )
+        with self.assertRaises(ValueError):
+            simulation.dispatch_shipment(route.id, "nguyen", {"herb": 999})
+        self.assertEqual(sender.inventory["herb"], 10)
+        shipment = simulation.dispatch_shipment(route.id, "nguyen", {"herb": 4})
+        self.assertEqual(sender.inventory["herb"], 6)
+        self.assertEqual(shipment.status, "in_transit")
+        simulation.run_years(2)
+        self.assertEqual(shipment.status, "delivered")
+        self.assertEqual(recipient.inventory["herb"], 4)
+        self.assertEqual(sender.inventory["herb"], 6)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "logistics_save.json"
+            simulation.save(path)
+            loaded = Simulation.load(path)
+        self.assertEqual(loaded.snapshot(), simulation.snapshot())
+
+    def test_branch_shipment_requires_leader_and_cancel_refunds(self) -> None:
+        simulation = self.make_simulation()
+        self.add_tan_tu(simulation, "nguyen")
+        source = simulation.branches["branch_alchemy"]
+        target = simulation.branches["branch_war"]
+        source.inventory = {"herb": 20}
+        target.inventory = {"herb": 0}
+        route = simulation.create_trade_route(
+            "War Road", "branch", source.id, "branch", target.id
+        )
+        with self.assertRaises(ValueError):
+            simulation.dispatch_shipment(route.id, "nguyen", {"herb": 5})
+        shipment = simulation.dispatch_shipment(route.id, "vuong", {"herb": 5})
+        self.assertEqual(source.inventory["herb"], 15)
+        result = simulation.cancel_shipment(shipment.id)
+        self.assertEqual(result["status"], "cancelled")
+        self.assertEqual(source.inventory["herb"], 20)
+        self.assertEqual(target.inventory["herb"], 0)
+
+    def test_shipment_validates_items_and_routes(self) -> None:
+        simulation = self.make_simulation()
+        self.add_tan_tu(simulation, "nguyen")
+        self.add_tan_tu(simulation, "linh")
+        with self.assertRaises(ValueError):
+            simulation.create_trade_route(
+                "Loop", "character", "nguyen", "character", "nguyen"
+            )
+        route = simulation.create_trade_route(
+            "Road", "character", "nguyen", "character", "linh"
+        )
+        with self.assertRaises(ValueError):
+            simulation.dispatch_shipment(route.id, "nguyen", {})
+        self.assertEqual(simulation.shipments, {})
 
     def test_influence_depends_on_issue(self) -> None:
         simulation = self.make_simulation()

@@ -18,6 +18,7 @@ Prototype cho một lớp mod chiến lược tu tiên trên Vạn Kiếp Tu Ti�
 - Đã có R2.3 Companions and Patrons: party có consent/rời đội, party task do thành viên chấp nhận và patron influence từ personal contract.
 - Đã có R2.5 Lords and Elders: ElderSeat theo domain/nhiệm kỳ, council theo lĩnh vực, delegation theo ghế và tự thu hồi khi hết hạn.
 - Đã có R3.0 Immortal Industry: recipe, production batch, kho cá nhân/branch, tiêu hao input, output khi hoàn thành và hoàn trả khi hủy.
+- Đã có R3.5 Mountains and Rivers / logistics: trade route giữa branch/cá nhân, shipment có tiến độ, giao hàng và hoàn trả khi hủy.
 - Đã có ủy quyền và thu hồi quyền; quyền lãnh đạo được ủy quyền sẽ điều khiển nhiếp chính khi người chơi bế quan.
 - Đã có Order System: NPC nhận hoặc từ chối lệnh, tiến triển theo năng lực và hoàn thành tạo hiệu ứng thật.
 - Đã có lãnh địa với công trình, chuyên môn, sản xuất linh thảo và suy kiệt tài nguyên.
@@ -52,6 +53,7 @@ PYTHONPATH=src python3 examples/reputation.py
 PYTHONPATH=src python3 examples/companions.py
 PYTHONPATH=src python3 examples/elders.py
 PYTHONPATH=src python3 examples/industry.py
+PYTHONPATH=src python3 examples/logistics.py
 ```
 
 ## Kiểm tra Mod API v1 spike
@@ -96,6 +98,7 @@ examples/reputation.py              Danh vọng theo phạm vi, danh hiệu và 
 examples/companions.py              Party có consent, task tập thể và patron influence
 examples/elders.py                  ElderSeat theo domain, council và hết nhiệm kỳ
 examples/industry.py                Recipe, kho cá nhân và production batch
+examples/logistics.py               Trade route và shipment giữa cá nhân/branch
 ```
 
 ## Nguyên tắc thiết kế

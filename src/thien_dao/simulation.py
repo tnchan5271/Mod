@@ -37,8 +37,10 @@ from .models import (
     ReputationChange,
     SocialRole,
     Sect,
+    Shipment,
     TanTu,
     Territory,
+    TradeRoute,
     War,
     WorldEvent,
 )
@@ -80,6 +82,8 @@ class Simulation:
         self.elder_seats: dict[str, ElderSeat] = {}
         self.craft_recipes: dict[str, CraftRecipe] = {}
         self.production_batches: dict[str, ProductionBatch] = {}
+        self.trade_routes: dict[str, TradeRoute] = {}
+        self.shipments: dict[str, Shipment] = {}
         self.intelligence: dict[str, dict[str, dict[str, Any]]] = {}
 
     def _score(self, character: Character, issue: str) -> float:
@@ -1913,6 +1917,164 @@ class Simulation:
             "loot": war.loot,
         }
 
+    def _owner_inventory(self, owner_type: str, owner_id: str) -> dict[str, int]:
+        if owner_type == "branch":
+            branch = self.branches.get(owner_id)
+            if branch is None:
+                raise KeyError(owner_id)
+            return branch.inventory
+        if owner_type == "character":
+            character = self.characters.get(owner_id)
+            if character is None:
+                raise KeyError(owner_id)
+            return character.inventory
+        raise ValueError(f"Unknown owner type: {owner_type}")
+
+    def create_trade_route(
+        self,
+        name: str,
+        source_type: str,
+        source_id: str,
+        target_type: str,
+        target_id: str,
+        transport_years: int = 1,
+    ) -> TradeRoute:
+        if not isinstance(name, str) or not name:
+            raise ValueError("Trade route name cannot be empty")
+        if (source_type, source_id) == (target_type, target_id):
+            raise ValueError("Trade route endpoints must differ")
+        if (
+            not isinstance(transport_years, int)
+            or isinstance(transport_years, bool)
+            or transport_years <= 0
+        ):
+            raise ValueError("Transport time must be a positive integer")
+        self._owner_inventory(source_type, source_id)
+        self._owner_inventory(target_type, target_id)
+        route = TradeRoute(
+            id=f"trade_route_{len(self.trade_routes)}",
+            name=name,
+            source_type=source_type,
+            source_id=source_id,
+            target_type=target_type,
+            target_id=target_id,
+            transport_years=transport_years,
+        )
+        self.trade_routes[route.id] = route
+        self.record_history(
+            "trade_route_created", self.sect.master_id, f"Created {name}"
+        )
+        return route
+
+    def dispatch_shipment(
+        self, route_id: str, operator_id: str, items: dict[str, int]
+    ) -> Shipment:
+        route = self.trade_routes.get(route_id)
+        if route is None:
+            raise KeyError(route_id)
+        operator = self._get_active_character(operator_id)
+        if not isinstance(items, dict) or not items:
+            raise ValueError("Shipment items cannot be empty")
+        for item, count in items.items():
+            if (
+                not isinstance(item, str)
+                or not item
+                or not isinstance(count, int)
+                or isinstance(count, bool)
+                or count <= 0
+            ):
+                raise ValueError("Invalid shipment item")
+        if route.source_type == "branch":
+            source = self.branches.get(route.source_id)
+            if source is None:
+                raise KeyError(route.source_id)
+            if operator_id != source.leader_id:
+                raise ValueError("Only the source branch leader can dispatch")
+        elif operator_id != route.source_id:
+            raise ValueError("Personal shipment requires the owner as operator")
+        source_inventory = self._owner_inventory(route.source_type, route.source_id)
+        for item, count in items.items():
+            if source_inventory.get(item, 0) < count:
+                raise ValueError(f"Insufficient {item}")
+        for item, count in items.items():
+            source_inventory[item] -= count
+        shipment = Shipment(
+            id=f"shipment_{len(self.shipments)}",
+            route_id=route_id,
+            operator_id=operator_id,
+            items=deepcopy(items),
+            dispatched_year=self.year,
+        )
+        self.shipments[shipment.id] = shipment
+        self.record_history(
+            "shipment_dispatched",
+            operator_id,
+            f"{operator.name} dispatched goods on {route.name}",
+        )
+        return shipment
+
+    def update_shipments(self) -> None:
+        for shipment in list(self.shipments.values()):
+            if shipment.status != "in_transit":
+                continue
+            route = self.trade_routes.get(shipment.route_id)
+            if route is None:
+                shipment.status = "failed"
+                continue
+            shipment.progress += 1
+            if shipment.progress < route.transport_years:
+                continue
+            try:
+                target_inventory = self._owner_inventory(
+                    route.target_type, route.target_id
+                )
+            except (KeyError, ValueError):
+                shipment.status = "failed"
+                continue
+            for item, count in shipment.items.items():
+                target_inventory[item] = target_inventory.get(item, 0) + count
+            shipment.status = "delivered"
+            shipment.delivered_year = self.year
+            self.record_history(
+                "shipment_delivered",
+                shipment.operator_id,
+                f"{shipment.operator_id} delivered goods on {route.name}",
+            )
+            self.record_world_event(
+                "shipment_delivered",
+                f"Goods delivered on {route.name}",
+                actor_ids=[shipment.operator_id],
+                public=False,
+            )
+
+    def cancel_shipment(self, shipment_id: str) -> dict[str, Any]:
+        shipment = self.shipments.get(shipment_id)
+        if shipment is None:
+            raise KeyError(shipment_id)
+        if shipment.status != "in_transit":
+            raise ValueError("Shipment is not in transit")
+        route = self.trade_routes.get(shipment.route_id)
+        if route is None:
+            shipment.status = "failed"
+            raise ValueError("Trade route is unavailable")
+        try:
+            source_inventory = self._owner_inventory(
+                route.source_type, route.source_id
+            )
+        except (KeyError, ValueError) as error:
+            shipment.status = "failed"
+            raise ValueError("Shipment source is unavailable") from error
+        for item, count in shipment.items.items():
+            source_inventory[item] = source_inventory.get(item, 0) + count
+        shipment.status = "cancelled"
+        shipment.delivered_year = self.year
+        self.record_history(
+            "shipment_cancelled",
+            shipment.operator_id,
+            f"{shipment.operator_id} cancelled shipment on {route.name}",
+        )
+        return {"status": shipment.status, "refunded": deepcopy(shipment.items)}
+
     def _production_inventory(
         self, branch_id: str | None, character_id: str | None
     ) -> dict[str, int]:
@@ -2717,6 +2879,7 @@ class Simulation:
         self.update_territories()
         self.produce()
         self.update_production()
+        self.update_shipments()
         self.collect_tribute()
         self.update_goals()
         self.update_orders()
@@ -2810,6 +2973,14 @@ class Simulation:
                 batch_id: asdict(batch)
                 for batch_id, batch in self.production_batches.items()
             },
+            "trade_routes": {
+                route_id: asdict(route)
+                for route_id, route in self.trade_routes.items()
+            },
+            "shipments": {
+                shipment_id: asdict(shipment)
+                for shipment_id, shipment in self.shipments.items()
+            },
             "intelligence": deepcopy(self.intelligence),
             "random_state": self.random.getstate(),
         }
@@ -2901,6 +3072,14 @@ class Simulation:
         simulation.production_batches = {
             batch_id: ProductionBatch(**raw)
             for batch_id, raw in data.get("production_batches", {}).items()
+        }
+        simulation.trade_routes = {
+            route_id: TradeRoute(**raw)
+            for route_id, raw in data.get("trade_routes", {}).items()
+        }
+        simulation.shipments = {
+            shipment_id: Shipment(**raw)
+            for shipment_id, raw in data.get("shipments", {}).items()
         }
         simulation.intelligence = deepcopy(data.get("intelligence", {}))
         simulation.random.setstate(_tupleize(data["random_state"]))
