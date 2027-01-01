@@ -1,0 +1,189 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from thien_dao import Branch, Character, Clan, Contract, Sect, Simulation
+
+
+class SimulationTest(unittest.TestCase):
+    def make_simulation(self) -> Simulation:
+        simulation = Simulation(
+            Sect(
+                id="sect",
+                name="Test Sect",
+                master_id="player",
+                treasury=100,
+            ),
+            seed=3,
+        )
+        characters = [
+            Character(
+                id="player",
+                name="Player",
+                role="master",
+                power={
+                    "cultivation": 90,
+                    "office": 70,
+                    "wealth": 50,
+                    "military": 60,
+                    "relationships": 60,
+                    "doctrine": 80,
+                },
+            ),
+            Character(
+                id="ly",
+                name="Ly",
+                role="elder",
+                administration=95,
+                crafting=60,
+                ambition=90,
+                power={
+                    "cultivation": 32,
+                    "office": 80,
+                    "wealth": 45,
+                    "military": 10,
+                    "relationships": 55,
+                    "doctrine": 40,
+                },
+                loyalty={"sect": 60, "master": 46, "clan": 95},
+                clan_id="clan_ly",
+                branch_id="branch_cloud",
+            ),
+            Character(
+                id="tran",
+                name="Tran",
+                role="elder",
+                combat=95,
+                ambition=65,
+                power={
+                    "cultivation": 50,
+                    "office": 55,
+                    "wealth": 20,
+                    "military": 95,
+                    "relationships": 35,
+                    "doctrine": 30,
+                },
+                loyalty={"sect": 85, "master": 80, "clan": 70},
+                clan_id="clan_tran",
+                branch_id="branch_war",
+            ),
+            Character(
+                id="vuong",
+                name="Vuong",
+                role="elder",
+                administration=70,
+                crafting=100,
+                ambition=55,
+                power={
+                    "cultivation": 28,
+                    "office": 45,
+                    "wealth": 90,
+                    "military": 5,
+                    "relationships": 40,
+                    "doctrine": 25,
+                },
+                loyalty={"sect": 75, "master": 65, "clan": 90},
+                clan_id="clan_vuong",
+                branch_id="branch_alchemy",
+            ),
+        ]
+        for character in characters:
+            simulation.characters[character.id] = character
+        simulation.branches = {
+            "branch_cloud": Branch(
+                "branch_cloud",
+                "Cloud Branch",
+                "ly",
+                inventory={"herb": 80, "pill": 0},
+                treasury=200,
+            ),
+            "branch_war": Branch(
+                "branch_war",
+                "War Branch",
+                "tran",
+                inventory={"herb": 40, "pill": 10},
+                treasury=150,
+            ),
+            "branch_alchemy": Branch(
+                "branch_alchemy",
+                "Alchemy Branch",
+                "vuong",
+                inventory={"herb": 120, "pill": 0},
+                treasury=180,
+            ),
+        }
+        simulation.clans = {
+            "clan_ly": Clan("clan_ly", "Ly Clan", "ly"),
+            "clan_tran": Clan("clan_tran", "Tran Clan", "tran"),
+            "clan_vuong": Clan("clan_vuong", "Vuong Clan", "vuong"),
+        }
+        simulation.contracts = {
+            "branch_cloud": Contract("branch_cloud", 0.35, 20, 3, 0.25),
+            "branch_war": Contract("branch_war", 0.15, 60, 2, 0.6),
+            "branch_alchemy": Contract("branch_alchemy", 0.2, 0, 4, 0.5),
+        }
+        return simulation
+
+    def test_influence_depends_on_issue(self) -> None:
+        simulation = self.make_simulation()
+        war = simulation.influence("war")
+        production = simulation.influence("production")
+        self.assertGreater(war["tran"], war["ly"])
+        self.assertGreater(production["vuong"], production["tran"])
+        self.assertAlmostEqual(sum(war.values()), 100, places=1)
+
+    def test_transactions_update_ledger_and_reject_overdraft(self) -> None:
+        simulation = self.make_simulation()
+        simulation.transact(-30, "test expense", "player")
+        simulation.transact(20, "test income", "player")
+        self.assertEqual(simulation.sect.treasury, 90)
+        self.assertEqual(len(simulation.sect.ledger), 2)
+        with self.assertRaises(ValueError):
+            simulation.transact(-1000, "invalid", "player")
+        self.assertEqual(simulation.sect.treasury, 90)
+
+    def test_production_consumes_herbs_and_delivers_pills(self) -> None:
+        simulation = self.make_simulation()
+        simulation.produce()
+        branch = simulation.branches["branch_alchemy"]
+        self.assertEqual(branch.inventory["herb"], 110)
+        self.assertEqual(branch.inventory["pill"], 1)
+        self.assertEqual(simulation.sect.treasury, 118)
+
+    def test_seclusion_installs_regent_and_ends_automatically(self) -> None:
+        simulation = self.make_simulation()
+        simulation.seclude("player", 5)
+        self.assertEqual(simulation.sect.regent_id, "tran")
+        simulation.run_years(5)
+        self.assertEqual(simulation.year, 5)
+        self.assertIsNone(simulation.characters["player"].secluded_until)
+        self.assertIsNone(simulation.sect.regent_id)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("seclusion_start", kinds)
+        self.assertIn("seclusion_end", kinds)
+
+    def test_grievance_can_replace_regent(self) -> None:
+        simulation = self.make_simulation()
+        simulation.seclude("player", 5)
+        ly = simulation.characters["ly"]
+        ly.grievance = 100
+        ly.ambition = 100
+        ly.power["doctrine"] = 100
+        simulation.advance_year()
+        self.assertEqual(simulation.sect.regent_id, "ly")
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("regent_changed", kinds)
+
+    def test_json_save_load_round_trip(self) -> None:
+        simulation = self.make_simulation()
+        simulation.seclude("player", 3)
+        simulation.run_years(2)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "save.json"
+            simulation.save(path)
+            loaded = Simulation.load(path)
+        self.assertEqual(loaded.snapshot(), simulation.snapshot())
+
+
+if __name__ == "__main__":
+    unittest.main()

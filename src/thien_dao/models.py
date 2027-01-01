@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any
+
+POWER_SOURCES = (
+    "cultivation",
+    "office",
+    "wealth",
+    "military",
+    "relationships",
+    "doctrine",
+)
+
+ISSUE_WEIGHTS = {
+    "sect_leadership": {
+        "cultivation": 3.0,
+        "office": 2.0,
+        "wealth": 1.0,
+        "military": 2.0,
+        "relationships": 2.0,
+        "doctrine": 3.0,
+    },
+    "resource_distribution": {
+        "cultivation": 0.5,
+        "office": 3.0,
+        "wealth": 3.0,
+        "military": 0.5,
+        "relationships": 1.0,
+        "doctrine": 2.0,
+    },
+    "war": {
+        "cultivation": 3.0,
+        "office": 1.0,
+        "wealth": 1.0,
+        "military": 5.0,
+        "relationships": 1.0,
+        "doctrine": 0.5,
+    },
+    "production": {
+        "cultivation": 0.5,
+        "office": 2.0,
+        "wealth": 4.0,
+        "military": 0.5,
+        "relationships": 1.0,
+        "doctrine": 1.0,
+    },
+}
+
+
+@dataclass
+class Memory:
+    year: int
+    kind: str
+    summary: str
+    weight: int = 1
+
+
+@dataclass
+class Character:
+    id: str
+    name: str
+    role: str
+    age: int = 20
+    cultivation: int = 100
+    administration: int = 50
+    combat: int = 50
+    crafting: int = 50
+    ambition: int = 50
+    traits: list[str] = field(default_factory=list)
+    power: dict[str, float] = field(
+        default_factory=lambda: {source: 0.0 for source in POWER_SOURCES}
+    )
+    loyalty: dict[str, int] = field(
+        default_factory=lambda: {"sect": 50, "master": 50, "clan": 50}
+    )
+    satisfaction: int = 50
+    grievance: int = 0
+    clan_id: str | None = None
+    branch_id: str | None = None
+    master_id: str | None = None
+    faction_id: str | None = None
+    alive: bool = True
+    secluded_until: int | None = None
+    memories: list[Memory] = field(default_factory=list)
+
+    def is_active(self, year: int) -> bool:
+        return self.alive and (
+            self.secluded_until is None or year >= self.secluded_until
+        )
+
+
+@dataclass
+class Branch:
+    id: str
+    name: str
+    leader_id: str
+    inventory: dict[str, int] = field(
+        default_factory=lambda: {"herb": 40, "pill": 0}
+    )
+    treasury: int = 100
+
+
+@dataclass
+class Clan:
+    id: str
+    name: str
+    leader_id: str
+
+
+@dataclass
+class Contract:
+    branch_id: str
+    tribute_rate: float = 0.25
+    military_obligation: int = 20
+    production_obligation: int = 5
+    autonomy: float = 0.5
+
+
+@dataclass
+class Sect:
+    id: str
+    name: str
+    master_id: str
+    regent_id: str | None = None
+    treasury: int = 1000
+    policies: dict[str, Any] = field(default_factory=dict)
+    ledger: list[dict[str, Any]] = field(default_factory=list)
+    history: list[dict[str, Any]] = field(default_factory=list)
