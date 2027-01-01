@@ -391,6 +391,67 @@ class SimulationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             simulation.delegate_authority("war", "tran")
 
+    def test_produce_pills_order_consumes_herbs_and_completes(self) -> None:
+        simulation = self.make_simulation()
+        result = simulation.issue_order(
+            "player", "ly", "produce_pills", "branch_cloud", required=5
+        )
+        self.assertTrue(result["accepted"])
+        order = simulation.orders[result["order_id"]]
+        simulation.update_orders()
+        simulation.update_orders()
+        branch = simulation.branches["branch_cloud"]
+        self.assertEqual(order.status, "completed")
+        self.assertEqual(branch.inventory["herb"], 70)
+        self.assertEqual(branch.inventory["pill"], 5)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("order_completed", kinds)
+
+    def test_train_troops_order_completes(self) -> None:
+        simulation = self.make_simulation()
+        result = simulation.issue_order(
+            "player", "tran", "train_troops", "militia", required=10
+        )
+        self.assertTrue(result["accepted"])
+        order = simulation.orders[result["order_id"]]
+        for _ in range(3):
+            simulation.update_orders()
+        self.assertEqual(order.status, "completed")
+        self.assertEqual(simulation.characters["tran"].power["military"], 96)
+
+    def test_order_can_be_rejected(self) -> None:
+        simulation = self.make_simulation()
+        ly = simulation.characters["ly"]
+        ly.loyalty = {"sect": 0, "master": 0, "clan": 95}
+        ly.satisfaction = 0
+        ly.ambition = 0
+        result = simulation.issue_order(
+            "player", "ly", "produce_pills", "branch_cloud", required=5
+        )
+        self.assertFalse(result["accepted"])
+        order = simulation.orders[result["order_id"]]
+        simulation.update_orders()
+        self.assertEqual(order.status, "rejected")
+        self.assertEqual(order.progress, 0)
+        self.assertEqual(simulation.branches["branch_cloud"].inventory["herb"], 80)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("order_rejected", kinds)
+
+    def test_order_validation(self) -> None:
+        simulation = self.make_simulation()
+        with self.assertRaises(ValueError):
+            simulation.issue_order("player", "tran", "unknown", "militia")
+        with self.assertRaises(ValueError):
+            simulation.issue_order("player", "tran", "train_troops", "")
+        with self.assertRaises(ValueError):
+            simulation.issue_order(
+                "player", "tran", "train_troops", "militia", required=0
+            )
+        with self.assertRaises(KeyError):
+            simulation.issue_order("player", "ly", "produce_pills", "missing_branch")
+        with self.assertRaises(ValueError):
+            simulation.issue_order("player", "player", "train_troops", "militia")
+
     def test_seclusion_installs_regent_and_ends_automatically(self) -> None:
         simulation = self.make_simulation()
         simulation.seclude("player", 5)
@@ -419,6 +480,7 @@ class SimulationTest(unittest.TestCase):
         simulation = self.make_simulation()
         simulation.add_goal("ly", "breakthrough", "next_realm", required=100)
         simulation.add_memory("ly", "punishment", "Test memory", weight=3)
+        simulation.issue_order("player", "tran", "train_troops", "militia", required=10)
         simulation.seclude("player", 3)
         simulation.run_years(2)
         with tempfile.TemporaryDirectory() as directory:

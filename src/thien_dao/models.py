@@ -95,6 +95,18 @@ class Goal:
 
 
 @dataclass
+class Order:
+    id: str
+    issuer_id: str
+    assignee_id: str
+    kind: str
+    target: str
+    required: int = 100
+    progress: int = 0
+    status: str = "pending"
+
+
+@dataclass
 class Character:
     id: str
     name: str

@@ -17,6 +17,7 @@ from .models import (
     Contract,
     Goal,
     Memory,
+    Order,
     Sect,
 )
 
@@ -41,6 +42,7 @@ class Simulation:
         self.branches: dict[str, Branch] = {}
         self.clans: dict[str, Clan] = {}
         self.contracts: dict[str, Contract] = {}
+        self.orders: dict[str, Order] = {}
 
     def _score(self, character: Character, issue: str) -> float:
         weights = ISSUE_WEIGHTS[issue]
@@ -366,6 +368,125 @@ class Simulation:
                 f"{heir.name} succession was contested",
             )
         return result
+
+    def issue_order(
+        self,
+        issuer_id: str,
+        assignee_id: str,
+        kind: str,
+        target: str,
+        required: int = 100,
+    ) -> dict[str, Any]:
+        issuer = self.characters.get(issuer_id)
+        if issuer is None:
+            raise KeyError(issuer_id)
+        assignee = self.characters.get(assignee_id)
+        if assignee is None:
+            raise KeyError(assignee_id)
+        if not issuer.alive or not issuer.is_active(self.year):
+            raise ValueError("Issuer is not active")
+        if not assignee.alive or not assignee.is_active(self.year):
+            raise ValueError("Assignee is not active")
+        if issuer_id == assignee_id:
+            raise ValueError("Cannot assign an order to yourself")
+        if kind not in {"produce_pills", "train_troops"}:
+            raise ValueError(f"Unknown order kind: {kind}")
+        if not target:
+            raise ValueError("Order target cannot be empty")
+        if not isinstance(required, int) or isinstance(required, bool) or required <= 0:
+            raise ValueError("Order required progress must be a positive integer")
+        if kind == "produce_pills" and target not in self.branches:
+            raise KeyError(target)
+        score = (
+            50
+            + (assignee.loyalty.get("master", 50) - 50) // 3
+            + (assignee.loyalty.get("sect", 50) - 50) // 4
+            + (assignee.satisfaction - 50) // 5
+            + assignee.ambition // 10
+        )
+        domain = "production" if kind == "produce_pills" else "war"
+        if self.sect.delegations.get(domain) == assignee_id:
+            score += 10
+        score = _clamp(score)
+        accepted = score >= 55
+        order = Order(
+            id=f"order_{assignee_id}_{len(self.orders)}",
+            issuer_id=issuer_id,
+            assignee_id=assignee_id,
+            kind=kind,
+            target=target,
+            required=required,
+            status="active" if accepted else "rejected",
+        )
+        self.orders[order.id] = order
+        result = {
+            "accepted": accepted,
+            "order_id": order.id,
+            "status": order.status,
+            "score": score,
+        }
+        if accepted:
+            assignee.grievance = _clamp(assignee.grievance - 3)
+            self.record_history(
+                "order_issued", issuer_id, f"{assignee.name} accepted {kind}"
+            )
+        else:
+            assignee.grievance = _clamp(assignee.grievance + 5)
+            self.record_history(
+                "order_rejected", assignee_id, f"{assignee.name} rejected {kind}"
+            )
+        return result
+
+    def _order_gain(self, assignee: Character, order: Order) -> int:
+        if order.kind == "produce_pills":
+            gain = max(1, assignee.crafting // 20)
+        else:
+            gain = max(1, assignee.combat // 20)
+            if "hieu_chien" in assignee.traits:
+                gain += 2
+        if "can_trong" in assignee.traits:
+            gain = max(1, gain - 1)
+        return gain
+
+    def update_orders(self) -> None:
+        for order in list(self.orders.values()):
+            if order.status != "active":
+                continue
+            assignee = self.characters.get(order.assignee_id)
+            if assignee is None or not assignee.is_active(self.year):
+                continue
+            remaining = order.required - order.progress
+            if order.kind == "produce_pills":
+                branch = self.branches.get(order.target)
+                if branch is None:
+                    order.status = "failed"
+                    self.record_history(
+                        "order_failed", order.issuer_id, f"{order.id} target branch missing"
+                    )
+                    continue
+                herb_count = branch.inventory.get("herb", 0)
+                batches = min(
+                    herb_count // 2, self._order_gain(assignee, order), remaining
+                )
+                if batches <= 0:
+                    continue
+                branch.inventory["herb"] = herb_count - batches * 2
+                branch.inventory["pill"] = branch.inventory.get("pill", 0) + batches
+                order.progress += batches
+            else:
+                order.progress += min(remaining, self._order_gain(assignee, order))
+            if order.progress < order.required:
+                continue
+            order.status = "completed"
+            if order.kind == "train_troops":
+                assignee.power["military"] = (
+                    assignee.power.get("military", 0) + max(1, order.required // 10)
+                )
+            self.record_history(
+                "order_completed",
+                order.assignee_id,
+                f"{assignee.name} completed {order.kind}",
+            )
 
     def produce(self) -> None:
         for branch in self.branches.values():
@@ -852,6 +973,7 @@ class Simulation:
         self.produce()
         self.collect_tribute()
         self.update_goals()
+        self.update_orders()
         self.update_politics()
 
     def run_years(self, years: int) -> Simulation:
@@ -881,6 +1003,9 @@ class Simulation:
                 branch_id: asdict(contract)
                 for branch_id, contract in self.contracts.items()
             },
+            "orders": {
+                order_id: asdict(order) for order_id, order in self.orders.items()
+            },
             "random_state": self.random.getstate(),
         }
 
@@ -905,6 +1030,10 @@ class Simulation:
         simulation.contracts = {
             branch_id: Contract(**raw)
             for branch_id, raw in data["contracts"].items()
+        }
+        simulation.orders = {
+            order_id: Order(**raw)
+            for order_id, raw in data.get("orders", {}).items()
         }
         simulation.random.setstate(_tupleize(data["random_state"]))
         return simulation
