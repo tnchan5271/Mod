@@ -1,4 +1,5 @@
 from .economy import EconomyMixin
+from .military import MilitaryMixin
 from .models import (
     Army,
     CraftRecipe,
@@ -16,6 +17,7 @@ __all__ = [
     "EconomyMixin",
     "CraftRecipe",
     "MercenaryContract",
+    "MilitaryMixin",
     "ProductionBatch",
     "Shipment",
     "Territory",

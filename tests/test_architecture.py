@@ -13,6 +13,7 @@ from thien_dao.l1_social.relationships import RelationshipMixin
 from thien_dao.l2_simulation import constants as simulation_constants
 from thien_dao.l2_simulation import models as simulation_models
 from thien_dao.l2_simulation.economy import EconomyMixin
+from thien_dao.l2_simulation.military import MilitaryMixin
 
 
 class ArchitectureTest(unittest.TestCase):
@@ -73,6 +74,12 @@ class ArchitectureTest(unittest.TestCase):
         self.assertIs(Simulation.start_production, EconomyMixin.start_production)
         self.assertIs(Simulation.dispatch_shipment, EconomyMixin.dispatch_shipment)
         self.assertIs(Simulation.update_territories, EconomyMixin.update_territories)
+
+    def test_military_methods_are_exposed_through_l2_mixin(self) -> None:
+        self.assertTrue(issubclass(Simulation, MilitaryMixin))
+        self.assertIs(Simulation.create_army, MilitaryMixin.create_army)
+        self.assertIs(Simulation.fight_war, MilitaryMixin.fight_war)
+        self.assertIs(Simulation.update_vassals, MilitaryMixin.update_vassals)
 
     def test_constants_are_shared_without_copying(self) -> None:
         self.assertIs(
