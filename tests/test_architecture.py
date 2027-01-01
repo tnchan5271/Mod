@@ -8,6 +8,7 @@ from thien_dao.l1_social.authority import AuthorityMixin
 from thien_dao.l1_social.contracts import ContractMixin
 from thien_dao.l1_social.ownership import OwnershipMixin
 from thien_dao.l1_social.reputation import ReputationMixin
+from thien_dao.l1_social.identity import IdentityMixin
 from thien_dao.l1_social.memory import MemoryMixin
 from thien_dao.l1_social.power import PowerMixin
 from thien_dao.l1_social.relationships import RelationshipMixin
@@ -127,6 +128,12 @@ class ArchitectureTest(unittest.TestCase):
     def test_order_methods_are_exposed_through_l2_mixin(self) -> None:
         self.assertTrue(issubclass(Simulation, OrderMixin))
         self.assertIs(Simulation.update_orders, OrderMixin.update_orders)
+
+    def test_identity_methods_are_exposed_through_l1_mixin(self) -> None:
+        self.assertTrue(issubclass(Simulation, IdentityMixin))
+        self.assertIs(Simulation.register_tan_tu, IdentityMixin.register_tan_tu)
+        self.assertIs(Simulation.register_disciple, IdentityMixin.register_disciple)
+        self.assertIs(Simulation.patron_contracts, IdentityMixin.patron_contracts)
 
     def test_constants_are_shared_without_copying(self) -> None:
         self.assertIs(

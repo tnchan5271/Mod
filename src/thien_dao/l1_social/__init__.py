@@ -1,5 +1,6 @@
 from .authority import AuthorityMixin
 from .contracts import ContractMixin
+from .identity import IdentityMixin
 from .ownership import OwnershipMixin
 from .power import PowerMixin
 from .reputation import ReputationMixin
@@ -38,6 +39,7 @@ __all__ = [
     "Clan",
     "Contract",
     "ElderSeat",
+    "IdentityMixin",
     "Faction",
     "Favor",
     "FamilyLink",
