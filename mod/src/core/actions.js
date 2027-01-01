@@ -14,3 +14,16 @@ export function registerFoundationActions(tuTien, mod) {
     return report;
   });
 }
+
+export function registerCoreActions(mod, core) {
+  mod.addAction('thien_dao:core-sync', () => {
+    const report = core.sync();
+    log(mod, JSON.stringify(report));
+    return report;
+  });
+  mod.addAction('thien_dao:core-report', () => {
+    const report = core.report();
+    log(mod, JSON.stringify(report));
+    return report;
+  });
+}
