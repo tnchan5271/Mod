@@ -3,11 +3,13 @@ from .models import (
     Character,
     Clan,
     Contract,
+    Faction,
     Goal,
     Memory,
     Order,
     Sect,
     Territory,
+    War,
 )
 from .simulation import Simulation
 
@@ -16,11 +18,13 @@ __all__ = [
     "Character",
     "Clan",
     "Contract",
+    "Faction",
     "Goal",
     "Memory",
     "Order",
     "Sect",
     "Territory",
+    "War",
     "Simulation",
 ]
 

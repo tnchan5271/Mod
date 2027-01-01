@@ -17,11 +17,13 @@ from .models import (
     Character,
     Clan,
     Contract,
+    Faction,
     Goal,
     Memory,
     Order,
     Sect,
     Territory,
+    War,
 )
 
 
@@ -47,6 +49,8 @@ class Simulation:
         self.contracts: dict[str, Contract] = {}
         self.orders: dict[str, Order] = {}
         self.territories: dict[str, Territory] = {}
+        self.factions: dict[str, Faction] = {}
+        self.wars: dict[str, War] = {}
 
     def _score(self, character: Character, issue: str) -> float:
         weights = ISSUE_WEIGHTS[issue]
@@ -567,6 +571,125 @@ class Simulation:
                 and territory.buildings.get("dan_cac", 0) > 0
             ):
                 territory.prosperity = _clamp(territory.prosperity + 1)
+
+    def declare_war(self, faction_id: str) -> dict[str, Any]:
+        faction = self.factions.get(faction_id)
+        if faction is None:
+            raise KeyError(faction_id)
+        if any(
+            war.defender_id == faction_id and war.status == "active"
+            for war in self.wars.values()
+        ):
+            raise ValueError("War is already active")
+        war = War(
+            id=f"war_{faction_id}_{len(self.wars)}",
+            attacker_id=self.sect.id,
+            defender_id=faction_id,
+        )
+        self.wars[war.id] = war
+        self.record_history(
+            "war_declared",
+            self.sect.master_id,
+            f"{self.sect.name} declared war on {faction.name}",
+        )
+        return {"war_id": war.id, "status": war.status}
+
+    def _apply_attacker_losses(self, losses: int) -> None:
+        military_characters = [
+            character
+            for character in self.characters.values()
+            if character.is_active(self.year)
+            and character.power.get("military", 0) > 0
+        ]
+        if not military_characters:
+            return
+        per_character = max(1, losses // len(military_characters))
+        for character in military_characters:
+            character.power["military"] = max(
+                0, character.power["military"] - per_character
+            )
+
+    def fight_war(
+        self,
+        war_id: str,
+        support_branch_id: str | None = None,
+        pill_support: int = 0,
+    ) -> dict[str, Any]:
+        if war_id not in self.wars:
+            raise KeyError(war_id)
+        war = self.wars[war_id]
+        if war.status != "active":
+            raise ValueError("War is not active")
+        faction = self.factions.get(war.defender_id)
+        if faction is None:
+            raise KeyError(war.defender_id)
+        if (
+            not isinstance(pill_support, int)
+            or isinstance(pill_support, bool)
+            or pill_support < 0
+        ):
+            raise ValueError("Pill support must be a non-negative integer")
+        attacker_power = sum(
+            max(0, character.power.get("military", 0))
+            for character in self.characters.values()
+            if character.is_active(self.year)
+        )
+        if pill_support:
+            if support_branch_id is None:
+                raise ValueError("Support branch is required for pill support")
+            branch = self.branches.get(support_branch_id)
+            if branch is None:
+                raise KeyError(support_branch_id)
+            if branch.inventory.get("pill", 0) < pill_support:
+                raise ValueError("Insufficient pills for war support")
+            branch.inventory["pill"] -= pill_support
+            attacker_power += pill_support * 2
+        defender_power = faction.military + faction.territory_defense
+        attacker_power += self.random.randint(0, 20)
+        defender_power += self.random.randint(0, 20)
+        war.rounds += 1
+        if attacker_power > defender_power:
+            war.status = "attacker_won"
+            war.defender_losses = max(1, defender_power // 10)
+            faction.military = max(0, faction.military - war.defender_losses)
+            war.loot = max(1, defender_power // 20)
+            self.transact(war.loot, f"Loot from {faction.name}", self.sect.master_id)
+            self.record_history(
+                "war_won",
+                self.sect.master_id,
+                f"{self.sect.name} defeated {faction.name}",
+            )
+        elif defender_power > attacker_power:
+            war.status = "defender_won"
+            war.attacker_losses = max(1, attacker_power // 10)
+            self._apply_attacker_losses(war.attacker_losses)
+            war.defender_losses = max(1, attacker_power // 20)
+            faction.military = max(0, faction.military - war.defender_losses)
+            self.record_history(
+                "war_defended",
+                self.sect.master_id,
+                f"{faction.name} repelled {self.sect.name}",
+            )
+        else:
+            war.status = "stalemate"
+            war.attacker_losses = max(1, attacker_power // 20)
+            war.defender_losses = max(1, defender_power // 20)
+            self._apply_attacker_losses(war.attacker_losses)
+            faction.military = max(0, faction.military - war.defender_losses)
+            self.record_history(
+                "war_stalemate",
+                self.sect.master_id,
+                f"War with {faction.name} ended in stalemate",
+            )
+        return {
+            "war_id": war.id,
+            "status": war.status,
+            "attacker_power": round(attacker_power, 1),
+            "defender_power": round(defender_power, 1),
+            "attacker_losses": war.attacker_losses,
+            "defender_losses": war.defender_losses,
+            "loot": war.loot,
+        }
 
     def produce(self) -> None:
         for branch in self.branches.values():
@@ -1091,6 +1214,13 @@ class Simulation:
                 territory_id: asdict(territory)
                 for territory_id, territory in self.territories.items()
             },
+            "factions": {
+                faction_id: asdict(faction)
+                for faction_id, faction in self.factions.items()
+            },
+            "wars": {
+                war_id: asdict(war) for war_id, war in self.wars.items()
+            },
             "random_state": self.random.getstate(),
         }
 
@@ -1123,6 +1253,13 @@ class Simulation:
         simulation.territories = {
             territory_id: Territory(**raw)
             for territory_id, raw in data.get("territories", {}).items()
+        }
+        simulation.factions = {
+            faction_id: Faction(**raw)
+            for faction_id, raw in data.get("factions", {}).items()
+        }
+        simulation.wars = {
+            war_id: War(**raw) for war_id, raw in data.get("wars", {}).items()
         }
         simulation.random.setstate(_tupleize(data["random_state"]))
         return simulation

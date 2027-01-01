@@ -180,6 +180,26 @@ class Territory:
 
 
 @dataclass
+class Faction:
+    id: str
+    name: str
+    military: int = 100
+    territory_defense: int = 50
+
+
+@dataclass
+class War:
+    id: str
+    attacker_id: str
+    defender_id: str
+    status: str = "active"
+    attacker_losses: int = 0
+    defender_losses: int = 0
+    loot: int = 0
+    rounds: int = 0
+
+
+@dataclass
 class Clan:
     id: str
     name: str

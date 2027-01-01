@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from thien_dao import Branch, Character, Clan, Contract, Sect, Territory, Simulation
+from thien_dao import Branch, Character, Clan, Contract, Faction, Sect, Territory, Simulation
 
 
 class SimulationTest(unittest.TestCase):
@@ -502,6 +502,55 @@ class SimulationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             simulation.build_territory("t1", "dan_cac")
 
+    def test_war_attacker_can_win_with_pill_support(self) -> None:
+        simulation = self.make_simulation()
+        simulation.factions["enemy"] = Faction(
+            "enemy", "Enemy Sect", military=100, territory_defense=50
+        )
+        war = simulation.declare_war("enemy")
+        branch = simulation.branches["branch_cloud"]
+        branch.inventory["pill"] = 100
+        result = simulation.fight_war(
+            war["war_id"], support_branch_id="branch_cloud", pill_support=100
+        )
+        self.assertEqual(result["status"], "attacker_won")
+        self.assertEqual(branch.inventory["pill"], 0)
+        self.assertGreater(result["loot"], 0)
+        self.assertLess(simulation.factions["enemy"].military, 100)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("war_won", kinds)
+
+    def test_war_defender_can_win(self) -> None:
+        simulation = self.make_simulation()
+        simulation.factions["enemy"] = Faction(
+            "enemy", "Enemy Sect", military=1000, territory_defense=100
+        )
+        war = simulation.declare_war("enemy")
+        result = simulation.fight_war(war["war_id"])
+        self.assertEqual(result["status"], "defender_won")
+        self.assertGreater(result["attacker_losses"], 0)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("war_defended", kinds)
+
+    def test_war_validation(self) -> None:
+        simulation = self.make_simulation()
+        with self.assertRaises(KeyError):
+            simulation.declare_war("missing")
+        simulation.factions["enemy"] = Faction("enemy", "Enemy Sect")
+        war = simulation.declare_war("enemy")
+        with self.assertRaises(ValueError):
+            simulation.declare_war("enemy")
+        with self.assertRaises(KeyError):
+            simulation.fight_war("missing")
+        with self.assertRaises(ValueError):
+            simulation.fight_war(war["war_id"], pill_support=-1)
+        with self.assertRaises(ValueError):
+            simulation.fight_war(war["war_id"], pill_support=1)
+        with self.assertRaises(ValueError):
+            simulation.fight_war(
+                war["war_id"], support_branch_id="branch_cloud", pill_support=1
+            )
+
     def test_seclusion_installs_regent_and_ends_automatically(self) -> None:
         simulation = self.make_simulation()
         simulation.seclude("player", 5)
@@ -534,6 +583,8 @@ class SimulationTest(unittest.TestCase):
         simulation.territories["t1"] = Territory(
             "t1", "Cloud Mountain", "branch_cloud"
         )
+        simulation.factions["enemy"] = Faction("enemy", "Enemy Sect")
+        simulation.declare_war("enemy")
         simulation.seclude("player", 3)
         simulation.run_years(2)
         with tempfile.TemporaryDirectory() as directory:
