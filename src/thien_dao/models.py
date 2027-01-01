@@ -231,3 +231,6 @@ class Sect:
     history: list[dict[str, Any]] = field(default_factory=list)
     inheritance: dict[str, str] = field(default_factory=dict)
     delegations: dict[str, str] = field(default_factory=dict)
+    vitality: int = 70
+    stability: int = 70
+    stage: str = "founding"

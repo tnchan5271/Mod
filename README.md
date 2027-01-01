@@ -18,6 +18,7 @@ Prototype cho một lớp mod chiến lược tu tiên trên Vạn Kiếp Tu Ti�
 - Đã có tình báo: secrets bị che cho tới khi lệnh gather_intelligence hoàn thành.
 - Đã có ngoại giao: quà tặng cải thiện attitude, ký hòa bình và kết liên minh; liên minh chặn khai chiến.
 - Đã có Đạo Mạch: đăng ký sư đồ, ảnh hưởng theo nhánh, kích hoạt phe phái và cộng chính danh khi kế thừa cùng đạo mạch.
+- Đã có vòng đời thế lực với vitality, stability, suy tàn, diệt vong, phục hưng và hưng thịnh.
 - Chưa có cơ chế nào được khẳng định là tương thích với game cho tới khi technical spike hoàn tất.
 
 ## Chạy kiểm tra
@@ -37,6 +38,7 @@ PYTHONPATH=src python3 examples/war.py
 PYTHONPATH=src python3 examples/intelligence.py
 PYTHONPATH=src python3 examples/diplomacy.py
 PYTHONPATH=src python3 examples/lineage.py
+PYTHONPATH=src python3 examples/lifecycle.py
 ```
 
 ## Cấu trúc
@@ -58,6 +60,7 @@ examples/war.py             Kịch bản khai chiến và hỗ trợ đan dượ
 examples/intelligence.py    Kịch bản thu thập và mở khóa tình báo
 examples/diplomacy.py       Kịch bản quà tặng, hòa bình và liên minh
 examples/lineage.py         Kịch bản Đạo Mạch và ảnh hưởng sư đồ
+examples/lifecycle.py       Kịch bản vòng đời và phục hưng thế lực
 ```
 
 ## Nguyên tắc thiết kế

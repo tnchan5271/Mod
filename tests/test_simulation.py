@@ -692,6 +692,52 @@ class SimulationTest(unittest.TestCase):
         simulation.register_disciple("player", "ly")
         self.assertEqual(simulation.legitimacy_score("ly"), 60)
 
+    def test_lifecycle_decline_and_collapse(self) -> None:
+        simulation = self.make_simulation()
+        simulation.sect.treasury = 0
+        simulation.sect.vitality = 10
+        simulation.sect.stability = 10
+        for character in simulation.characters.values():
+            if character.is_active(simulation.year):
+                character.grievance = 100
+        first = simulation.update_lifecycle()
+        self.assertEqual(first["stage"], "declining")
+        self.assertEqual(simulation.sect.vitality, 7)
+        self.assertEqual(simulation.sect.stability, 5)
+        second = simulation.update_lifecycle()
+        self.assertEqual(second["stage"], "collapsed")
+        self.assertEqual(simulation.sect.stability, 0)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("lifecycle_changed", kinds)
+
+    def test_lifecycle_revival(self) -> None:
+        simulation = self.make_simulation()
+        simulation.sect.treasury = 1000
+        simulation.sect.vitality = 48
+        simulation.sect.stability = 48
+        simulation.sect.stage = "declining"
+        for character in simulation.characters.values():
+            if character.is_active(simulation.year):
+                character.grievance = 0
+        result = simulation.update_lifecycle()
+        self.assertEqual(result["stage"], "revived")
+        self.assertEqual(simulation.sect.vitality, 50)
+        self.assertEqual(simulation.sect.stability, 50)
+
+    def test_lifecycle_prosperous(self) -> None:
+        simulation = self.make_simulation()
+        simulation.sect.treasury = 1000
+        simulation.sect.vitality = 78
+        simulation.sect.stability = 78
+        simulation.sect.stage = "rising"
+        for character in simulation.characters.values():
+            if character.is_active(simulation.year):
+                character.grievance = 0
+        result = simulation.update_lifecycle()
+        self.assertEqual(result["stage"], "prosperous")
+        self.assertEqual(simulation.sect.vitality, 80)
+        self.assertEqual(simulation.sect.stability, 80)
+
     def test_seclusion_installs_regent_and_ends_automatically(self) -> None:
         simulation = self.make_simulation()
         simulation.seclude("player", 5)
@@ -730,6 +776,9 @@ class SimulationTest(unittest.TestCase):
         simulation.characters["ly"].secrets = {"real_power": 500}
         simulation.issue_order("player", "tran", "gather_intelligence", "ly", required=5)
         simulation.register_disciple("player", "ly")
+        simulation.sect.vitality = 40
+        simulation.sect.stability = 40
+        simulation.sect.stage = "declining"
         simulation.seclude("player", 3)
         simulation.run_years(2)
         with tempfile.TemporaryDirectory() as directory:
