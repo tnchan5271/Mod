@@ -20,6 +20,7 @@ Prototype cho một lớp mod chiến lược tu tiên trên Vạn Kiếp Tu Ti�
 - Đã có R3.0 Immortal Industry: recipe, production batch, kho cá nhân/branch, tiêu hao input, output khi hoàn thành và hoàn trả khi hủy.
 - Đã có R3.5 Mountains and Rivers / logistics: trade route giữa branch/cá nhân, shipment có tiến độ, giao hàng và hoàn trả khi hủy.
 - Đã có R4.0 Age of Conquest: war objective, supply logistics và mercenary contract có consent/thanh toán qua treasury.
+- Đã có lát cắt R5.0 Immortal Dynasties: clan treasury/inventory/ledger, hôn nhân liên clan, chỉ định thừa kế, kế vị có chính danh/stability/loyalty và vòng đời clan; chưa có full gia phả.
 - Đã có ủy quyền và thu hồi quyền; quyền lãnh đạo được ủy quyền sẽ điều khiển nhiếp chính khi người chơi bế quan.
 - Đã có Order System: NPC nhận hoặc từ chối lệnh, tiến triển theo năng lực và hoàn thành tạo hiệu ứng thật.
 - Đã có lãnh địa với công trình, chuyên môn, sản xuất linh thảo và suy kiệt tài nguyên.
@@ -56,6 +57,7 @@ PYTHONPATH=src python3 examples/elders.py
 PYTHONPATH=src python3 examples/industry.py
 PYTHONPATH=src python3 examples/logistics.py
 PYTHONPATH=src python3 examples/war_logistics.py
+PYTHONPATH=src python3 examples/dynasties.py
 ```
 
 ## Kiểm tra Mod API v1 spike
@@ -102,6 +104,7 @@ examples/elders.py                  ElderSeat theo domain, council và hết nhi
 examples/industry.py                Recipe, kho cá nhân và production batch
 examples/logistics.py               Trade route và shipment giữa cá nhân/branch
 examples/war_logistics.py           War objective, supply và mercenary contract
+examples/dynasties.py               Clan assets, marriage, heir và clan succession
 ```
 
 ## Nguyên tắc thiết kế

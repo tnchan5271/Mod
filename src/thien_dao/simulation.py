@@ -28,6 +28,7 @@ from .models import (
     Goal,
     Memory,
     MercenaryContract,
+    Marriage,
     Order,
     Party,
     PartyInvitation,
@@ -67,6 +68,7 @@ class Simulation:
         self.characters: dict[str, Character] = {}
         self.branches: dict[str, Branch] = {}
         self.clans: dict[str, Clan] = {}
+        self.marriages: dict[str, Marriage] = {}
         self.tan_tu: dict[str, TanTu] = {}
         self.contracts: dict[str, Contract] = {}
         self.orders: dict[str, Order] = {}
@@ -681,6 +683,293 @@ class Simulation:
                 "description": description,
             }
         )
+
+    def clan_members(self, clan_id: str) -> list[str]:
+        if clan_id not in self.clans:
+            raise KeyError(clan_id)
+        return sorted(
+            character.id
+            for character in self.characters.values()
+            if character.clan_id == clan_id and character.alive
+        )
+
+    def register_clan_member(self, character_id: str, clan_id: str) -> dict[str, Any]:
+        clan = self.clans.get(clan_id)
+        if clan is None:
+            raise KeyError(clan_id)
+        character = self.characters.get(character_id)
+        if character is None:
+            raise KeyError(character_id)
+        if not character.alive:
+            raise ValueError("Dead characters cannot join a clan")
+        if character.clan_id not in {None, clan_id}:
+            raise ValueError("Character already belongs to another clan")
+        was_tan_tu = character.affiliation == "tan_tu"
+        already_member = character.clan_id == clan_id
+        character.clan_id = clan_id
+        if was_tan_tu:
+            character.affiliation = "clan"
+        character.loyalty.setdefault("clan", 50)
+        if not already_member:
+            self.record_history(
+                "clan_member_registered",
+                character_id,
+                f"{character.name} joined {clan.name}",
+            )
+        return {"character_id": character_id, "clan_id": clan_id}
+
+    def designate_clan_heir(self, clan_id: str, character_id: str) -> dict[str, Any]:
+        clan = self.clans.get(clan_id)
+        if clan is None:
+            raise KeyError(clan_id)
+        character = self.characters.get(character_id)
+        if character is None:
+            raise KeyError(character_id)
+        if not character.alive or not character.is_active(self.year):
+            raise ValueError("Clan heir must be active")
+        if character.clan_id != clan_id:
+            raise ValueError("Clan heir must belong to the clan")
+        if character_id == clan.leader_id:
+            raise ValueError("Clan leader cannot be their own heir")
+        clan.heir_id = character_id
+        self.record_history(
+            "clan_heir_designated",
+            clan.leader_id,
+            f"{character.name} designated as heir of {clan.name}",
+        )
+        return {
+            "clan_id": clan_id,
+            "heir_id": character_id,
+            "legitimacy": round(
+                max(
+                    self.legitimacy_score(character_id),
+                    character.legitimacy.get("huyet_thong", 0),
+                ),
+                1,
+            ),
+        }
+
+    def marry_clans(
+        self,
+        clan_id: str,
+        character_id: str,
+        spouse_clan_id: str,
+        spouse_id: str,
+    ) -> Marriage:
+        clan = self.clans.get(clan_id)
+        spouse_clan = self.clans.get(spouse_clan_id)
+        if clan is None:
+            raise KeyError(clan_id)
+        if spouse_clan is None:
+            raise KeyError(spouse_clan_id)
+        if clan_id == spouse_clan_id:
+            raise ValueError("Clan marriage requires two different clans")
+        character = self.characters.get(character_id)
+        spouse = self.characters.get(spouse_id)
+        if character is None:
+            raise KeyError(character_id)
+        if spouse is None:
+            raise KeyError(spouse_id)
+        if not character.is_active(self.year) or not spouse.is_active(self.year):
+            raise ValueError("Marriage requires two active characters")
+        if character.clan_id != clan_id or spouse.clan_id != spouse_clan_id:
+            raise ValueError("Marriage partners must belong to their stated clans")
+        if character_id == spouse_id:
+            raise ValueError("A character cannot marry themselves")
+        for marriage in self.marriages.values():
+            if marriage.status != "active":
+                continue
+            pair = {marriage.character_id, marriage.spouse_id}
+            if pair == {character_id, spouse_id}:
+                raise ValueError("Marriage already exists")
+        marriage = Marriage(
+            id=f"marriage_{len(self.marriages)}",
+            clan_id=clan_id,
+            spouse_clan_id=spouse_clan_id,
+            character_id=character_id,
+            spouse_id=spouse_id,
+            year=self.year,
+        )
+        self.marriages[marriage.id] = marriage
+        for current in (clan, spouse_clan):
+            current.vitality = _clamp(current.vitality + 2)
+            current.stability = _clamp(current.stability + 2)
+        self.record_history(
+            "clan_marriage",
+            character_id,
+            f"{character.name} and {spouse.name} linked {clan.name} and {spouse_clan.name}",
+        )
+        self.record_world_event(
+            "clan_marriage",
+            f"{clan.name} và {spouse_clan.name} kết thông gia",
+            actor_ids=[character_id, spouse_id],
+            public=True,
+        )
+        return marriage
+
+    def transact_clan(
+        self,
+        clan_id: str,
+        amount: int,
+        description: str,
+        actor_id: str = "system",
+    ) -> None:
+        clan = self.clans.get(clan_id)
+        if clan is None:
+            raise KeyError(clan_id)
+        new_balance = clan.treasury + amount
+        if new_balance < 0:
+            raise ValueError("Insufficient clan treasury")
+        clan.treasury = new_balance
+        clan.ledger.append(
+            {
+                "year": self.year,
+                "actor_id": actor_id,
+                "amount": amount,
+                "balance": clan.treasury,
+                "description": description,
+            }
+        )
+
+    def succeed_clan(self, clan_id: str) -> dict[str, Any]:
+        clan = self.clans.get(clan_id)
+        if clan is None:
+            raise KeyError(clan_id)
+        heir = self.characters.get(clan.heir_id or "")
+        if heir is None:
+            raise ValueError("No designated clan heir")
+        if not heir.is_active(self.year) or heir.clan_id != clan_id:
+            raise ValueError("Clan heir is not active in the clan")
+        if heir.id == clan.leader_id:
+            raise ValueError("Clan leader is already in power")
+        members = [
+            character
+            for character in self.characters.values()
+            if character.clan_id == clan_id
+            and character.is_active(self.year)
+            and character.id != heir.id
+        ]
+        support = (
+            round(
+                sum(character.loyalty.get("clan", 50) for character in members)
+                / len(members),
+                1,
+            )
+            if members
+            else 100.0
+        )
+        legitimacy = max(
+            self.legitimacy_score(heir.id),
+            heir.legitimacy.get("huyet_thong", 0),
+        )
+        completed = (
+            legitimacy >= 50 and clan.stability >= 30 and support >= 50
+        )
+        result = {
+            "completed": completed,
+            "clan_id": clan_id,
+            "heir_id": heir.id,
+            "legitimacy": round(legitimacy, 1),
+            "clan_support": support,
+            "stability": clan.stability,
+        }
+        if completed:
+            previous_leader = self.characters.get(clan.leader_id)
+            if previous_leader is not None:
+                previous_leader.role = "elder"
+            heir.role = "clan_leader"
+            clan.leader_id = heir.id
+            clan.heir_id = None
+            clan.stability = _clamp(clan.stability + 5)
+            self.record_history(
+                "clan_succession",
+                previous_leader.id if previous_leader else heir.id,
+                f"{heir.name} succeeded {clan.name}",
+            )
+            self.record_world_event(
+                "clan_succession",
+                f"{clan.name} chuyển ngôi cho {heir.name}",
+                actor_ids=[heir.id],
+                public=True,
+            )
+        else:
+            heir.grievance = _clamp(heir.grievance + 10)
+            self.record_history(
+                "clan_succession_contested",
+                heir.id,
+                f"{heir.name} clan succession was contested",
+            )
+        return result
+
+    def update_clans(self) -> dict[str, dict[str, Any]]:
+        result: dict[str, dict[str, Any]] = {}
+        for clan_id in sorted(self.clans):
+            clan = self.clans[clan_id]
+            members = [
+                character
+                for character in self.characters.values()
+                if character.clan_id == clan_id and character.alive
+            ]
+            active_marriages = sum(
+                1
+                for marriage in self.marriages.values()
+                if marriage.status == "active"
+                and clan_id in {marriage.clan_id, marriage.spouse_clan_id}
+            )
+            if not members:
+                vitality_delta = -4
+                stability_delta = -2
+            elif clan.treasury < 100:
+                vitality_delta = -1
+                stability_delta = 0
+            else:
+                average_loyalty = sum(
+                    character.loyalty.get("clan", 50) for character in members
+                ) / len(members)
+                vitality_delta = 1 + (1 if active_marriages else 0)
+                stability_delta = 1 if average_loyalty >= 50 else -1
+            clan.vitality = _clamp(clan.vitality + vitality_delta)
+            clan.stability = _clamp(clan.stability + stability_delta)
+            previous_stage = clan.stage
+            if clan.vitality <= 0 or clan.stability <= 0:
+                new_stage = "collapsed"
+            elif clan.vitality < 30 or clan.stability < 30:
+                new_stage = "declining"
+            elif clan.vitality >= 80 and clan.stability >= 80:
+                new_stage = "prosperous"
+            elif (
+                previous_stage in {"collapsed", "declining"}
+                and clan.vitality >= 50
+                and clan.stability >= 50
+            ):
+                new_stage = "revived"
+            elif clan.vitality >= 50 and clan.stability >= 50:
+                new_stage = "rising"
+            else:
+                new_stage = previous_stage
+            if new_stage != previous_stage:
+                clan.stage = new_stage
+                actor_id = clan.leader_id if clan.leader_id in self.characters else "system"
+                self.record_history(
+                    "clan_lifecycle_changed",
+                    actor_id,
+                    f"{clan.name}: {previous_stage} -> {new_stage}",
+                )
+                self.record_world_event(
+                    "clan_lifecycle_changed",
+                    f"{clan.name}: {previous_stage} -> {new_stage}",
+                    actor_ids=[actor_id] if actor_id != "system" else [],
+                    public=True,
+                )
+            result[clan_id] = {
+                "stage": clan.stage,
+                "vitality": clan.vitality,
+                "stability": clan.stability,
+                "members": len(members),
+                "active_marriages": active_marriages,
+                "treasury": clan.treasury,
+            }
+        return result
 
     def _validate_policy(self, key: str, value: Any) -> None:
         if key == "tribute_rate_cap":
@@ -3055,6 +3344,7 @@ class Simulation:
         self.update_party_tasks()
         self.update_politics()
         self.update_lifecycle()
+        self.update_clans()
         self.update_reputation()
         self.update_world_events()
 
@@ -3080,6 +3370,10 @@ class Simulation:
             },
             "clans": {
                 clan_id: asdict(clan) for clan_id, clan in self.clans.items()
+            },
+            "marriages": {
+                marriage_id: asdict(marriage)
+                for marriage_id, marriage in self.marriages.items()
             },
             "tan_tu": {
                 group_id: asdict(group) for group_id, group in self.tan_tu.items()
@@ -3178,6 +3472,10 @@ class Simulation:
         }
         simulation.clans = {
             clan_id: Clan(**raw) for clan_id, raw in data["clans"].items()
+        }
+        simulation.marriages = {
+            marriage_id: Marriage(**raw)
+            for marriage_id, raw in data.get("marriages", {}).items()
         }
         simulation.tan_tu = {
             group_id: TanTu(**raw)

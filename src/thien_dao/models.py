@@ -413,6 +413,24 @@ class Clan:
     id: str
     name: str
     leader_id: str
+    treasury: int = 100
+    inventory: dict[str, int] = field(default_factory=dict)
+    vitality: int = 70
+    stability: int = 70
+    stage: str = "founding"
+    heir_id: str | None = None
+    ledger: list[dict[str, Any]] = field(default_factory=list)
+
+
+@dataclass
+class Marriage:
+    id: str
+    clan_id: str
+    spouse_clan_id: str
+    character_id: str
+    spouse_id: str
+    year: int = 0
+    status: str = "active"
 
 
 @dataclass

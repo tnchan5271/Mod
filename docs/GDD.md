@@ -84,6 +84,8 @@ Các hệ thống tồn tại song song và có thể giao thoa.
 
 Một NPC có thể thuộc nhiều tổ chức. Khi tông môn khai chiến với gia tộc của NPC, quyết định phải xuất phát từ quan hệ, tính cách và lợi ích chứ không có một nút trung thành duy nhất.
 
+Lát cắt R5.0 đầu tiên bổ sung `Clan.treasury`, `Clan.inventory`, `Clan.ledger`, `vitality`, `stability`, `stage` và `heir_id`; `Marriage` ghi nhận thông gia giữa hai clan. `register_clan_member`, `transact_clan`, `designate_clan_heir`, `marry_clans`, `succeed_clan` và `update_clans` cho phép gia tộc có tài sản, quan hệ hôn nhân, người thừa kế và vòng đời riêng. Kế vị clan yêu cầu người thừa kế còn hoạt động, chính danh huyết thống hoặc chính danh tổng hợp từ 50 trở lên, stability ít nhất 30 và clan support ít nhất 50; thất bại sẽ ghi nhận `clan_succession_contested`. Full gia phả, huyết mạch đa thế hệ và gia pháp vẫn là hạng mục tiếp theo, chưa được coi là hoàn tất.
+
 ## 5. Nhân vật và ký ức
 
 Mỗi NPC có năm tầng:
@@ -145,6 +147,8 @@ Kế nhiệm tách thành chính quyền, đạo thống, tài sản, quân quy�
 
 Chính danh có thể đến từ di chiếu, huyết thống, sư thừa, cảnh giới, công lao, trưởng lão, tín vật hoặc thế lực phụ thuộc. Người mạnh nhất chưa chắc có chính danh cao nhất.
 
+`succeed` vẫn mô phỏng kế nhiệm chưởng môn tông môn với legitimacy và council support. `succeed_clan` là hệ thống riêng cho gia tộc: người thừa kế phải được chỉ định, thuộc clan và có chính danh huyết thống; kết quả còn phụ thuộc stability và loyalty của các thành viên clan. Không dùng kế nhiệm tông môn để ghi đè kế nhiệm gia tộc.
+
 ## 10. Kinh tế và sản xuất
 
 Một lệnh sản xuất đi qua nhu cầu, tồn kho, bí phương, nguyên liệu, ngân sách, vận chuyển, sản xuất, hao hụt và nhập kho. Nếu một mắt xích gián đoạn, chuỗi cung ứng cũng gián đoạn.
@@ -186,7 +190,7 @@ AI quản trị theo bốn cấp: người chơi đặt chiến lược, hội �
 
 Kịch bản: người chơi bổ nhiệm nhân sự, thiết lập chính sách rồi bế quan 50 năm. Khi xuất quan, kết quả phụ thuộc vào nhân sự, chính sách và biến cố thực sự xảy ra.
 
-Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách, biểu quyết hội đồng, đàm phán khế ước, phân quyền thừa kế, chính danh và kế nhiệm, mục tiêu cá nhân và ký ức NPC, xung đột tông môn–gia tộc, tán tu độc lập, social role đa vai trò, personal contract, favor, world event, personal legacy, scoped reputation, titles, social attitude, parties, party tasks, patron influence, elder seats, craft recipes, production batches, trade routes, shipments, war objectives, supply logistics và mercenary contracts, ủy quyền và nhiếp chính, hệ thống lệnh, lãnh địa và công trình, chiến tranh, tình báo, ngoại giao, Đạo Mạch và vòng đời thế lực, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
+Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách, biểu quyết hội đồng, đàm phán khế ước, phân quyền thừa kế, chính danh và kế nhiệm, mục tiêu cá nhân và ký ức NPC, xung đột tông môn–gia tộc, tán tu độc lập, social role đa vai trò, personal contract, favor, world event, personal legacy, scoped reputation, titles, social attitude, parties, party tasks, patron influence, elder seats, craft recipes, production batches, trade routes, shipments, war objectives, supply logistics và mercenary contracts, clan assets/ledger, inter-clan marriage, clan heir designation, clan succession and clan lifecycle, ủy quyền và nhiếp chính, hệ thống lệnh, lãnh địa và công trình, chiến tranh, tình báo, ngoại giao, Đạo Mạch và vòng đời thế lực, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
 
 ### Vertical slice đề xuất — Một đời tán tu
 

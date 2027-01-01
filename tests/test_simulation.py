@@ -200,6 +200,7 @@ class SimulationTest(unittest.TestCase):
             "trade_routes",
             "shipments",
             "mercenary_contracts",
+            "marriages",
         ):
             legacy.pop(key, None)
         for raw in legacy["characters"].values():
@@ -218,6 +219,7 @@ class SimulationTest(unittest.TestCase):
         self.assertEqual(restored.characters["player"].inventory, {})
         self.assertEqual(restored.characters["player"].reputation, {})
         self.assertEqual(restored.tan_tu, {})
+        self.assertEqual(restored.marriages, {})
 
     def test_tan_tu_requires_leaving_existing_organization(self) -> None:
         simulation = self.make_simulation()
@@ -1322,6 +1324,131 @@ class SimulationTest(unittest.TestCase):
         self.assertEqual(simulation.sect.regent_id, "ly")
         kinds = {event["kind"] for event in simulation.sect.history}
         self.assertIn("regent_changed", kinds)
+
+    def test_clan_assets_marriage_membership_and_snapshot(self) -> None:
+        simulation = self.make_simulation()
+        wanderer = self.add_tan_tu(simulation, "nguyen")
+        simulation.register_clan_member("nguyen", "clan_ly")
+        self.assertEqual(wanderer.affiliation, "clan")
+        self.assertEqual(wanderer.clan_id, "clan_ly")
+        with self.assertRaises(ValueError):
+            simulation.register_clan_member("nguyen", "clan_tran")
+        simulation.transact_clan("clan_ly", 50, "family estate", "ly")
+        clan = simulation.clans["clan_ly"]
+        self.assertEqual(clan.treasury, 150)
+        self.assertEqual(clan.ledger[-1]["balance"], 150)
+        with self.assertRaises(ValueError):
+            simulation.transact_clan("clan_ly", -1000, "overdraft")
+        marriage = simulation.marry_clans(
+            "clan_ly", "ly", "clan_tran", "tran"
+        )
+        self.assertEqual(marriage.status, "active")
+        self.assertEqual(clan.stability, 72)
+        self.assertEqual(simulation.clans["clan_tran"].stability, 72)
+        with self.assertRaises(ValueError):
+            simulation.marry_clans(
+                "clan_ly", "ly", "clan_tran", "tran"
+            )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "clan_save.json"
+            simulation.save(path)
+            loaded = Simulation.load(path)
+        self.assertEqual(loaded.snapshot(), simulation.snapshot())
+        self.assertEqual(loaded.marriages[marriage.id].spouse_id, "tran")
+
+    def test_clan_succession_can_complete_or_be_contested(self) -> None:
+        simulation = self.make_simulation()
+        heir = Character(
+            id="ly_heir",
+            name="Ly Heir",
+            role="disciple",
+            affiliation="clan",
+            clan_id="clan_ly",
+            loyalty={"sect": 50, "master": 50, "clan": 90, "tan_tu": 0},
+            legitimacy={"huyet_thong": 100},
+        )
+        simulation.characters[heir.id] = heir
+        simulation.designate_clan_heir("clan_ly", heir.id)
+        result = simulation.succeed_clan("clan_ly")
+        self.assertTrue(result["completed"])
+        self.assertEqual(simulation.clans["clan_ly"].leader_id, heir.id)
+        self.assertIsNone(simulation.clans["clan_ly"].heir_id)
+        self.assertEqual(heir.role, "clan_leader")
+        self.assertEqual(simulation.characters["ly"].role, "elder")
+        contested_heir = Character(
+            id="tran_heir",
+            name="Tran Heir",
+            role="disciple",
+            affiliation="clan",
+            clan_id="clan_tran",
+            loyalty={"sect": 50, "master": 50, "clan": 20, "tan_tu": 0},
+            legitimacy={"huyet_thong": 100},
+        )
+        simulation.characters[contested_heir.id] = contested_heir
+        simulation.clans["clan_tran"].stability = 20
+        simulation.designate_clan_heir("clan_tran", contested_heir.id)
+        contested = simulation.succeed_clan("clan_tran")
+        self.assertFalse(contested["completed"])
+        self.assertEqual(simulation.clans["clan_tran"].leader_id, "tran")
+        self.assertEqual(contested_heir.grievance, 10)
+        unproven_heir = Character(
+            id="vuong_heir",
+            name="Vuong Heir",
+            role="disciple",
+            affiliation="clan",
+            clan_id="clan_vuong",
+            loyalty={"sect": 50, "master": 50, "clan": 90, "tan_tu": 0},
+        )
+        simulation.characters[unproven_heir.id] = unproven_heir
+        simulation.designate_clan_heir("clan_vuong", unproven_heir.id)
+        unproven = simulation.succeed_clan("clan_vuong")
+        self.assertFalse(unproven["completed"])
+        self.assertEqual(unproven["legitimacy"], 0.0)
+
+    def test_clan_lifecycle_and_legacy_snapshot_defaults(self) -> None:
+        simulation = self.make_simulation()
+        for character in simulation.characters.values():
+            if character.clan_id == "clan_ly":
+                character.clan_id = None
+        clan = simulation.clans["clan_ly"]
+        clan.treasury = 0
+        clan.vitality = 5
+        clan.stability = 5
+        simulation.update_clans()
+        self.assertEqual(clan.stage, "declining")
+        simulation.update_clans()
+        self.assertEqual(clan.stage, "collapsed")
+        heir = Character(
+            id="ly_heir",
+            name="Ly Heir",
+            role="disciple",
+            affiliation="clan",
+            clan_id="clan_ly",
+        )
+        simulation.characters[heir.id] = heir
+        clan.treasury = 100
+        clan.vitality = 60
+        clan.stability = 60
+        clan.stage = "declining"
+        simulation.update_clans()
+        self.assertEqual(clan.stage, "revived")
+        legacy = simulation.snapshot()
+        legacy.pop("marriages", None)
+        for raw in legacy["clans"].values():
+            for key in (
+                "treasury",
+                "inventory",
+                "vitality",
+                "stability",
+                "stage",
+                "heir_id",
+                "ledger",
+            ):
+                raw.pop(key, None)
+        restored = Simulation.from_snapshot(legacy)
+        self.assertEqual(restored.clans["clan_ly"].treasury, 100)
+        self.assertEqual(restored.clans["clan_ly"].stage, "founding")
+        self.assertEqual(restored.marriages, {})
 
     def test_json_save_load_round_trip(self) -> None:
         simulation = self.make_simulation()
