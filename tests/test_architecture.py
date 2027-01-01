@@ -12,6 +12,7 @@ from thien_dao.l1_social.memory import MemoryMixin
 from thien_dao.l1_social.relationships import RelationshipMixin
 from thien_dao.l2_simulation import constants as simulation_constants
 from thien_dao.l2_simulation import models as simulation_models
+from thien_dao.l2_simulation.economy import EconomyMixin
 
 
 class ArchitectureTest(unittest.TestCase):
@@ -66,6 +67,12 @@ class ArchitectureTest(unittest.TestCase):
         self.assertIs(Simulation.add_memory, MemoryMixin.add_memory)
         self.assertIs(Simulation.update_goals, MemoryMixin.update_goals)
         self.assertIs(Simulation.leave_legacy, MemoryMixin.leave_legacy)
+
+    def test_economy_methods_are_exposed_through_l2_mixin(self) -> None:
+        self.assertTrue(issubclass(Simulation, EconomyMixin))
+        self.assertIs(Simulation.start_production, EconomyMixin.start_production)
+        self.assertIs(Simulation.dispatch_shipment, EconomyMixin.dispatch_shipment)
+        self.assertIs(Simulation.update_territories, EconomyMixin.update_territories)
 
     def test_constants_are_shared_without_copying(self) -> None:
         self.assertIs(
