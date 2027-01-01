@@ -14,9 +14,10 @@ Spike hiện chỉ chứng minh trong mock: đọc kho, tạo draft thay đổi 
 
 ### Bằng chứng mock đã có
 
-- Ưu tiên `id`, `nhanVatId`, `npcId`; đếm NPC thiếu định danh rõ ràng trong các collection được adapter nhận diện.
+- Ưu tiên `id`, `nhanVatId`, `npcId` hoặc collection key; không suy ra ID từ `ten`/tên hiển thị và deduplicate NPC count giữa các collection.
 - Phát hiện candidate time fields mà không đọc/ghi giá trị thời gian thật.
 - Kiểm tra inspection và draft transaction không làm thay đổi state mock.
+- Prototype Python có regression so sánh quiet time-skip với annual baseline và giới hạn history/world events; đây vẫn chỉ là bằng chứng mock/prototype, không phải kết quả trên game thật.
 
 Các kết quả này chưa chứng minh định danh NPC ổn định qua reload, NPC được duy trì ngoài phạm vi người chơi, chuyển khu vực, bế quan, tua thời gian, save migration hoặc tương thích phiên bản game. Các mục đó vẫn là `cần thử thêm` trên game thật.
 

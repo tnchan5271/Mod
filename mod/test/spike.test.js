@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runTechnicalSpike, bootSpike, readySpike } from '../src/core/spike.js';
 import { inspectRun } from '../src/core/inspect.js';
-import { getInventory } from '../src/core/game.js';
+import { findNpc, getInventory } from '../src/core/game.js';
 
 function makeGame() {
   const character = { id: 'npc1', ten: 'NPC 1', tuiDo: { linhThach: 100 } };
@@ -70,6 +70,32 @@ test('inspection reports identities, collections and candidate time fields witho
   assert.equal(report.npc_missing_id, 1);
   assert.deepEqual(report.candidate_time_fields, ['gameTime']);
   assert.equal(JSON.stringify(run), before);
+});
+
+test('findNpc uses stable ids and never falls back to a display name', () => {
+  const { tuTien, run } = makeGame();
+  const namedOnly = { ten: 'npc2' };
+  const identified = { id: 'npc2', ten: 'Identified NPC' };
+  run.npcList = [namedOnly, identified];
+  assert.equal(findNpc(tuTien, 'npc2'), identified);
+  assert.equal(findNpc(tuTien, 'NPC 2'), null);
+  run.nhanVatKhac = { alias: { ten: 'Alias name' } };
+  assert.equal(findNpc(tuTien, 'alias'), run.nhanVatKhac.alias);
+  assert.equal(findNpc(tuTien, 'Alias name'), null);
+});
+
+test('inspection deduplicates NPC identities across collections', () => {
+  const { tuTien, run } = makeGame();
+  run.npc = [{ id: 'shared', ten: 'First copy' }];
+  run.npcList = [
+    { nhanVatId: 'shared', ten: 'Second copy' },
+    { ten: 'Unknown identity' },
+  ];
+  const report = inspectRun(tuTien);
+  assert.equal(report.npc_count, 2);
+  assert.equal(report.npc_missing_id, 1);
+  assert.equal(report.npc_collections[0].count, 1);
+  assert.equal(report.npc_collections[1].count, 2);
 });
 
 test('spike reports missing run', () => {

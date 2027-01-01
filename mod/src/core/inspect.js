@@ -1,48 +1,22 @@
-import { getRun, getCharacter, getInventory } from './game.js';
+import { getRun, getCharacter, getInventory, readIdentity } from './game.js';
 
 const NPC_COLLECTIONS = ['npc', 'npcList', 'nhanVatKhac'];
 const TIME_FIELD_PATTERN = /time|tick|year|month|day|thang|ngày|ngay|seal|seclusion|bế|(?:^|_)nam(?:$|_)/i;
 
-function readIdentity(npc, fallbackId = null) {
-  if (!npc || typeof npc !== 'object') {
-    return {
-      id: fallbackId == null ? null : String(fallbackId),
-      name: null,
-      id_source: fallbackId == null ? null : 'collection_key',
-    };
+function collectionEntries(collection) {
+  if (Array.isArray(collection)) {
+    return { type: 'array', entries: collection.map((npc) => [null, npc]) };
   }
-  const candidates = [
-    ['id', npc.id],
-    ['nhanVatId', npc.nhanVatId],
-    ['npcId', npc.npcId],
-  ];
-  for (const [source, value] of candidates) {
-    if (value !== undefined && value !== null && value !== '') {
-      return {
-        id: String(value),
-        name: npc.ten ?? npc.name ?? null,
-        id_source: source,
-      };
-    }
+  if (collection && typeof collection === 'object') {
+    return { type: 'object', entries: Object.entries(collection) };
   }
-  return {
-    id: fallbackId == null ? null : String(fallbackId),
-    name: npc.ten ?? npc.name ?? null,
-    id_source: fallbackId == null ? null : 'collection_key',
-  };
+  return { type: typeof collection, entries: [] };
 }
 
 function summarizeCollection(collection) {
-  let entries;
-  let type;
-  if (Array.isArray(collection)) {
-    type = 'array';
-    entries = collection.map((npc) => [null, npc]);
-  } else if (collection && typeof collection === 'object') {
-    type = 'object';
-    entries = Object.entries(collection);
-  } else {
-    return { type: typeof collection, count: 0, with_id: 0, missing_id: 0 };
+  const { type, entries } = collectionEntries(collection);
+  if (entries.length === 0 && type !== 'array' && type !== 'object') {
+    return { type, count: 0, with_id: 0, missing_id: 0 };
   }
   const identities = entries.map(([key, npc]) => readIdentity(npc, key));
   const withId = identities.filter((identity) => identity.id !== null).length;
@@ -52,6 +26,22 @@ function summarizeCollection(collection) {
     with_id: withId,
     missing_id: identities.length - withId,
   };
+}
+
+function uniqueNpcCount(run) {
+  const identities = new Set();
+  for (const collectionKey of NPC_COLLECTIONS) {
+    const collection = run[collectionKey];
+    const { type, entries } = collectionEntries(collection);
+    entries.forEach(([key, npc], index) => {
+      const identity = readIdentity(npc, type === 'array' ? null : key);
+      const identityKey = identity.id === null
+        ? `missing:${collectionKey}:${type === 'array' ? index : key}`
+        : `id:${identity.id}`;
+      identities.add(identityKey);
+    });
+  }
+  return identities.size;
 }
 
 export function inspectRun(tuTien) {
@@ -73,7 +63,7 @@ export function inspectRun(tuTien) {
     },
     inventory_keys: Object.keys(getInventory(character)).length,
     npc_collections: collections,
-    npc_count: collections.reduce((total, item) => total + item.count, 0),
+    npc_count: uniqueNpcCount(run),
     npc_missing_id: collections.reduce((total, item) => total + item.missing_id, 0),
     candidate_time_fields: Object.keys(run).filter((key) => TIME_FIELD_PATTERN.test(key)),
   };

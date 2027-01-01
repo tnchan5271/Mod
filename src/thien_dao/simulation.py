@@ -59,6 +59,9 @@ from .models import (
 )
 
 SCHEMA_VERSION = 2
+HISTORY_LIMIT = 500
+WORLD_EVENT_LIMIT = 500
+TIME_SKIP_THRESHOLD = 100
 
 
 def _clamp(value: int, low: int = 0, high: int = 100) -> int:
@@ -92,6 +95,7 @@ class Simulation:
         self.favors: dict[str, Favor] = {}
         self.reputation_changes: dict[str, ReputationChange] = {}
         self.world_events: dict[str, WorldEvent] = {}
+        self.world_event_sequence = 0
         self.legacies: dict[str, PersonalLegacy] = {}
         self.parties: dict[str, Party] = {}
         self.party_sequence = 0
@@ -141,6 +145,8 @@ class Simulation:
                 "summary": summary,
             }
         )
+        if len(self.sect.history) > HISTORY_LIMIT:
+            del self.sect.history[:-HISTORY_LIMIT]
 
     def _get_active_character(self, character_id: str) -> Character:
         character = self.characters.get(character_id)
@@ -561,6 +567,16 @@ class Simulation:
             score += 5
         return _clamp(score)
 
+    def _world_event_id_ceiling(self) -> int:
+        numbers = []
+        for reference in self.world_events:
+            if not isinstance(reference, str) or not reference.startswith("world_event_"):
+                continue
+            suffix = reference.rsplit("_", 1)[-1]
+            if suffix.isdigit():
+                numbers.append(int(suffix))
+        return max(numbers, default=-1) + 1
+
     def record_world_event(
         self,
         kind: str,
@@ -572,15 +588,21 @@ class Simulation:
             raise ValueError("World event kind cannot be empty")
         if not isinstance(summary, str) or not summary:
             raise ValueError("World event summary cannot be empty")
+        self.world_event_sequence = max(
+            self.world_event_sequence, self._world_event_id_ceiling()
+        )
         event = WorldEvent(
-            id=f"world_event_{len(self.world_events)}",
+            id=f"world_event_{self.world_event_sequence}",
             year=self.year,
             kind=kind,
             summary=summary,
             actor_ids=list(actor_ids or []),
             public=public,
         )
+        self.world_event_sequence += 1
         self.world_events[event.id] = event
+        while len(self.world_events) > WORLD_EVENT_LIMIT:
+            del self.world_events[next(iter(self.world_events))]
         return event
 
     def world_feed(self, character_id: str | None = None) -> list[dict[str, Any]]:
@@ -4926,9 +4948,75 @@ class Simulation:
         self.update_reputation()
         self.update_world_events()
 
+    def _has_no_annual_activity(self) -> bool:
+        collections = (
+            self.characters,
+            self.branches,
+            self.clans,
+            self.territories,
+            self.wars,
+            self.orders,
+            self.production_batches,
+            self.shipments,
+            self.armies,
+            self.vassal_contracts,
+            self.party_tasks,
+            self.elder_seats,
+            self.personal_contracts,
+        )
+        return not any(collections) and not any(
+            change.status == "pending"
+            for change in self.reputation_changes.values()
+        )
+
+    def _quiet_stable(self) -> bool:
+        return (
+            self._has_no_annual_activity()
+            and self.sect.vitality == 0
+            and self.sect.stability == 0
+            and self.sect.stage == "collapsed"
+        )
+
+    def _fast_forward_stable_years(self, years: int) -> None:
+        start_year = self.year
+        end_year = start_year + years
+        first_pulse = start_year + (10 - start_year % 10) % 10
+        if first_pulse <= start_year:
+            first_pulse += 10
+        if first_pulse > end_year:
+            self.year = end_year
+            return
+        pulse_count = (end_year - first_pulse) // 10 + 1
+        if pulse_count > WORLD_EVENT_LIMIT:
+            skipped = pulse_count - WORLD_EVENT_LIMIT
+            next_id = max(
+                self.world_event_sequence, self._world_event_id_ceiling()
+            )
+            self.world_event_sequence = next_id + skipped
+            first_pulse += skipped * 10
+            pulse_count = WORLD_EVENT_LIMIT
+        try:
+            for index in range(pulse_count):
+                self.year = first_pulse + index * 10
+                self.update_world_events()
+        finally:
+            self.year = end_year
+
     def run_years(self, years: int) -> Simulation:
-        if years < 0:
-            raise ValueError("Years cannot be negative")
+        if (
+            not isinstance(years, int)
+            or isinstance(years, bool)
+            or years < 0
+        ):
+            raise ValueError("Years must be a non-negative integer")
+        if years >= TIME_SKIP_THRESHOLD and self._has_no_annual_activity():
+            remaining = years
+            while remaining > 0 and not self._quiet_stable():
+                self.advance_year()
+                remaining -= 1
+            if remaining > 0:
+                self._fast_forward_stable_years(remaining)
+            return self
         for _ in range(years):
             self.advance_year()
         return self
@@ -4993,6 +5081,7 @@ class Simulation:
                 event_id: asdict(event)
                 for event_id, event in self.world_events.items()
             },
+            "world_event_sequence": self.world_event_sequence,
             "legacies": {
                 legacy_id: asdict(legacy)
                 for legacy_id, legacy in self.legacies.items()
@@ -5124,6 +5213,19 @@ class Simulation:
             event_id: WorldEvent(**raw)
             for event_id, raw in data.get("world_events", {}).items()
         }
+        stored_sequence = data.get("world_event_sequence", 0)
+        if (
+            not isinstance(stored_sequence, int)
+            or isinstance(stored_sequence, bool)
+            or stored_sequence < 0
+        ):
+            raise ValueError("Invalid world event sequence")
+        simulation.world_event_sequence = max(
+            stored_sequence, simulation._world_event_id_ceiling()
+        )
+        while len(simulation.world_events) > WORLD_EVENT_LIMIT:
+            del simulation.world_events[next(iter(simulation.world_events))]
+        simulation.sect.history = simulation.sect.history[-HISTORY_LIMIT:]
         simulation.legacies = {
             legacy_id: PersonalLegacy(**raw)
             for legacy_id, raw in data.get("legacies", {}).items()

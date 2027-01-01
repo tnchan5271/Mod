@@ -6,7 +6,8 @@ Prototype cho một lớp mod chiến lược tu tiên trên Vạn Kiếp Tu Ti�
 
 - GDD định hướng v0.1, checklist technical spike và scaffold Mod API v1 đã có trong `docs/` và `mod/`.
 - Lõi vertical slice là mô phỏng Python độc lập với game, chưa kết nối API hoặc sửa save của Vạn Kiếp Tu Tiên.
-- `mod/` chứa spike read-only/draft và inspection report: đọc nhân vật/kho, đếm NPC theo collection, ghi nhận candidate time fields, tạo draft transaction và đăng ký action `thien_dao:spike`; chưa ghi save thật.
+- `mod/` chứa spike read-only/draft và inspection report: đọc nhân vật/kho, match NPC theo `id`/`nhanVatId`/`npcId` hoặc collection key (không dùng tên hiển thị), deduplicate NPC count, ghi nhận candidate time fields, tạo draft transaction và đăng ký action `thien_dao:spike`; chưa ghi save thật.
+- Prototype có bounded history/world events và quiet time-skip; active economy, war, contract và seclusion vẫn được mô phỏng theo từng năm.
 - `docs/P0_EVIDENCE.md` ghi nguồn công khai, commit pin và các hạng mục P0 còn cần runtime/save thật; chưa có bằng chứng game live.
 - Đã có policy engine, council vote, tribute cap và production reserve; chính sách tác động tới kinh tế và bất mãn.
 - Đã có đàm phán khế ước: NPC chấp nhận hoặc từ chối dựa trên lợi ích và quan hệ.

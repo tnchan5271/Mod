@@ -163,7 +163,7 @@ Các khủng hoảng mục tiêu: thiếu linh dược, đứt vận chuyển, �
 
 `TradeRoute` nối hai endpoint thuộc loại `sect`, `clan`, `branch` hoặc `character` với thời gian vận chuyển tính theo năm. `dispatch_shipment` chỉ do sect master, clan leader, branch leader hoặc chính owner cá nhân thực hiện tùy source; kiểm tra đủ hàng rồi trừ kho nguồn. `update_shipments` chỉ cộng hàng vào kho đích khi shipment đến nơi; hủy hoặc giao thất bại hoàn trả hàng về nguồn một lần, và nếu source tạm unavailable thì shipment chờ retry thay vì mất hàng. Prototype không tạo hàng hóa từ hư không và không trùng lặp cơ chế Territory/current inventory.
 
-Snapshot có `schema_version`; các trường mới được nạp với default tương thích save cũ và từ chối version không hỗ trợ. `save` ghi file tạm, fsync rồi `os.replace`, giữ backup `.bak`; `load` có thể khôi phục từ backup khi file chính hỏng. Production/shipment thất bại hoàn trả input một lần và không tạo tài sản khi owner không khả dụng.
+Snapshot có `schema_version`; các trường mới được nạp với default tương thích save cũ và từ chối version không hỗ trợ. `save` ghi file tạm, fsync rồi `os.replace`, giữ backup `.bak`; `load` có thể khôi phục từ backup khi file chính hỏng. Production/shipment thất bại hoàn trả input một lần và không tạo tài sản khi owner không khả dụng. `sect.history` và `world_events` chỉ giữ 500 mục mới nhất; world event ID vẫn tăng monotonically qua cap và save migration. `run_years` chỉ fast-forward khi không còn annual activity và sect đã ổn định ở trạng thái collapsed; các hệ thống đang hoạt động vẫn được xử lý theo từng năm, còn world pulse được giữ theo đúng năm và giới hạn lưu trữ.
 
 ## 11. Chiến tranh, tình báo và AI
 

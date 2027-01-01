@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from thien_dao import Branch, Character, Clan, Contract, Faction, Sect, Territory, Simulation
+from thien_dao.simulation import HISTORY_LIMIT, WORLD_EVENT_LIMIT
 
 
 class SimulationTest(unittest.TestCase):
@@ -2133,6 +2134,67 @@ class SimulationTest(unittest.TestCase):
         invalid["schema_version"] = True
         with self.assertRaises(ValueError):
             Simulation.from_snapshot(invalid)
+
+    def test_history_and_world_events_are_bounded_with_monotonic_ids(self) -> None:
+        simulation = Simulation(
+            Sect(id="sect", name="Empty", master_id="player"), seed=3
+        )
+        for index in range(HISTORY_LIMIT + 20):
+            simulation.record_history("test", "player", str(index))
+        self.assertEqual(len(simulation.sect.history), HISTORY_LIMIT)
+        self.assertEqual(simulation.sect.history[-1]["summary"], str(HISTORY_LIMIT + 19))
+        for index in range(WORLD_EVENT_LIMIT + 20):
+            simulation.record_world_event("test", str(index))
+        self.assertEqual(len(simulation.world_events), WORLD_EVENT_LIMIT)
+        self.assertEqual(simulation.world_event_sequence, WORLD_EVENT_LIMIT + 20)
+        self.assertEqual(len(set(simulation.world_events)), WORLD_EVENT_LIMIT)
+        restored = Simulation.from_snapshot(simulation.snapshot())
+        event = restored.record_world_event("after_load", "after load")
+        self.assertEqual(event.id, f"world_event_{WORLD_EVENT_LIMIT + 20}")
+        self.assertEqual(len(restored.world_events), WORLD_EVENT_LIMIT)
+        legacy = simulation.snapshot()
+        legacy.pop("world_event_sequence")
+        legacy["world_events"] = dict(reversed(list(legacy["world_events"].items())))
+        legacy_restored = Simulation.from_snapshot(legacy)
+        legacy_event = legacy_restored.record_world_event("after_legacy", "after legacy")
+        self.assertEqual(legacy_event.id, f"world_event_{WORLD_EVENT_LIMIT + 20}")
+
+    def test_quiet_time_skip_matches_annual_simulation(self) -> None:
+        def empty_simulation() -> Simulation:
+            return Simulation(
+                Sect(id="sect", name="Empty", master_id="player"), seed=3
+            )
+
+        fast = empty_simulation()
+        annual = empty_simulation()
+        fast.run_years(100)
+        for _ in range(100):
+            annual.advance_year()
+        self.assertEqual(fast.snapshot(), annual.snapshot())
+
+    def test_large_quiet_skip_retains_latest_bounded_pulses(self) -> None:
+        simulation = Simulation(
+            Sect(
+                id="sect",
+                name="Empty",
+                master_id="player",
+                vitality=0,
+                stability=0,
+                stage="collapsed",
+            ),
+            seed=3,
+        )
+        with mock.patch.object(
+            simulation, "advance_year", wraps=simulation.advance_year
+        ) as advance:
+            simulation.run_years(6000)
+        self.assertEqual(advance.call_count, 0)
+        self.assertEqual(simulation.year, 6000)
+        self.assertEqual(len(simulation.world_events), WORLD_EVENT_LIMIT)
+        self.assertEqual(simulation.world_event_sequence, 600)
+        events = list(simulation.world_events.values())
+        self.assertEqual(events[0].year, 1010)
+        self.assertEqual(events[-1].year, 6000)
 
     def test_json_save_load_round_trip(self) -> None:
         simulation = self.make_simulation()
