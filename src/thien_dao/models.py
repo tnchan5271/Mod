@@ -78,6 +78,16 @@ class Memory:
 
 
 @dataclass
+class Goal:
+    id: str
+    kind: str
+    target: str
+    required: int = 100
+    progress: int = 0
+    completed: bool = False
+
+
+@dataclass
 class Character:
     id: str
     name: str
@@ -105,6 +115,7 @@ class Character:
     secluded_until: int | None = None
     memories: list[Memory] = field(default_factory=list)
     legitimacy: dict[str, int] = field(default_factory=dict)
+    goals: list[Goal] = field(default_factory=list)
 
     def is_active(self, year: int) -> bool:
         return self.alive and (

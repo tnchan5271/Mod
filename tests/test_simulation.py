@@ -259,6 +259,40 @@ class SimulationTest(unittest.TestCase):
         kinds = {event["kind"] for event in simulation.sect.history}
         self.assertIn("succession", kinds)
 
+    def test_goal_completion_applies_power_and_history(self) -> None:
+        simulation = self.make_simulation()
+        ly = simulation.characters["ly"]
+        ly.cultivation = 500
+        goal = simulation.add_goal("ly", "breakthrough", "next_realm", required=5)
+        simulation.update_goals()
+        self.assertTrue(goal.completed)
+        self.assertEqual(ly.cultivation, 510)
+        self.assertEqual(ly.power["cultivation"], 42)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("goal_completed", kinds)
+
+    def test_memory_pressure_increases_grievance(self) -> None:
+        simulation = self.make_simulation()
+        ly = simulation.characters["ly"]
+        before = ly.grievance
+        memory = simulation.add_memory(
+            "ly", "punishment", "Test punishment", weight=8
+        )
+        simulation.update_politics()
+        self.assertEqual(memory.weight, 8)
+        self.assertGreater(ly.grievance, before)
+
+    def test_goal_and_memory_validation(self) -> None:
+        simulation = self.make_simulation()
+        with self.assertRaises(ValueError):
+            simulation.add_goal("ly", "unknown", "target")
+        with self.assertRaises(ValueError):
+            simulation.add_goal("ly", "avenge", "ly")
+        with self.assertRaises(ValueError):
+            simulation.add_goal("ly", "breakthrough", "next_realm", required=0)
+        with self.assertRaises(ValueError):
+            simulation.add_memory("ly", "punishment", "Invalid", weight=0)
+
     def test_seclusion_installs_regent_and_ends_automatically(self) -> None:
         simulation = self.make_simulation()
         simulation.seclude("player", 5)
@@ -285,6 +319,8 @@ class SimulationTest(unittest.TestCase):
 
     def test_json_save_load_round_trip(self) -> None:
         simulation = self.make_simulation()
+        simulation.add_goal("ly", "breakthrough", "next_realm", required=100)
+        simulation.add_memory("ly", "punishment", "Test memory", weight=3)
         simulation.seclude("player", 3)
         simulation.run_years(2)
         with tempfile.TemporaryDirectory() as directory:

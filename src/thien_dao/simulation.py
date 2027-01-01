@@ -14,6 +14,7 @@ from .models import (
     Character,
     Clan,
     Contract,
+    Goal,
     Memory,
     Sect,
 )
@@ -481,6 +482,102 @@ class Simulation:
                 )
             character.grievance = 30
 
+    def add_memory(
+        self, character_id: str, kind: str, summary: str, weight: int = 1
+    ) -> Memory:
+        character = self.characters.get(character_id)
+        if character is None:
+            raise KeyError(character_id)
+        if not character.alive:
+            raise ValueError("Dead characters cannot form memories")
+        if not isinstance(weight, int) or isinstance(weight, bool) or weight <= 0:
+            raise ValueError("Memory weight must be a positive integer")
+        memory = Memory(year=self.year, kind=kind, summary=summary, weight=weight)
+        character.memories.append(memory)
+        self.record_history("memory_recorded", character_id, summary)
+        return memory
+
+    def add_goal(
+        self, character_id: str, kind: str, target: str, required: int = 100
+    ) -> Goal:
+        character = self.characters.get(character_id)
+        if character is None:
+            raise KeyError(character_id)
+        if not character.alive:
+            raise ValueError("Dead characters cannot form goals")
+        if kind not in {"breakthrough", "found_faction", "avenge", "create_doctrine"}:
+            raise ValueError(f"Unknown goal kind: {kind}")
+        if not target:
+            raise ValueError("Goal target cannot be empty")
+        if not isinstance(required, int) or isinstance(required, bool) or required <= 0:
+            raise ValueError("Goal required progress must be a positive integer")
+        if kind == "avenge" and target == character_id:
+            raise ValueError("A character cannot avenge themselves")
+        goal = Goal(
+            id=f"goal_{character_id}_{len(character.goals)}",
+            kind=kind,
+            target=target,
+            required=required,
+        )
+        character.goals.append(goal)
+        self.record_history(
+            "goal_started", character_id, f"{character.name} started {kind}"
+        )
+        return goal
+
+    def _goal_gain(self, character: Character, goal: Goal) -> int:
+        if goal.kind == "breakthrough":
+            gain = max(1, character.cultivation // 100)
+        elif goal.kind == "found_faction":
+            gain = max(1, character.administration // 20)
+            if "tham_quyen" in character.traits:
+                gain += 2
+        elif goal.kind == "avenge":
+            gain = max(1, character.combat // 20)
+            if "hieu_chien" in character.traits:
+                gain += 2
+        else:
+            gain = max(1, character.cultivation // 150)
+        if "can_trong" in character.traits:
+            gain = max(1, gain - 1)
+        return gain
+
+    def _complete_goal(self, character: Character, goal: Goal) -> None:
+        if goal.kind == "breakthrough":
+            character.cultivation += 10
+            character.power["cultivation"] = character.power.get("cultivation", 0) + 10
+        elif goal.kind == "found_faction":
+            character.faction_id = goal.target
+            character.power["office"] = character.power.get("office", 0) + 10
+            character.power["relationships"] = (
+                character.power.get("relationships", 0) + 5
+            )
+        elif goal.kind == "avenge":
+            target = self.characters.get(goal.target)
+            if target is not None:
+                target.satisfaction = _clamp(target.satisfaction - 10)
+            character.grievance = _clamp(character.grievance - 20)
+            character.power["military"] = character.power.get("military", 0) + 5
+        else:
+            character.power["doctrine"] = character.power.get("doctrine", 0) + 10
+        self.record_history(
+            "goal_completed", character.id, f"{character.name} completed {goal.kind}"
+        )
+
+    def update_goals(self) -> None:
+        for character in list(self.characters.values()):
+            if not character.is_active(self.year):
+                continue
+            for goal in character.goals:
+                if goal.completed:
+                    continue
+                goal.progress = min(
+                    goal.required, goal.progress + self._goal_gain(character, goal)
+                )
+                if goal.progress >= goal.required:
+                    goal.completed = True
+                    self._complete_goal(character, goal)
+
     def seclude(self, character_id: str, years: int) -> None:
         character = self.characters.get(character_id)
         if character is None:
@@ -540,6 +637,7 @@ class Simulation:
                 self.exit_seclusion(character.id)
         self.produce()
         self.collect_tribute()
+        self.update_goals()
         self.update_politics()
 
     def run_years(self, years: int) -> Simulation:
@@ -578,7 +676,10 @@ class Simulation:
         simulation.year = data["year"]
         for character_id, raw in data["characters"].items():
             values = dict(raw)
-            values["memories"] = [Memory(**memory) for memory in values["memories"]]
+            values["memories"] = [
+                Memory(**memory) for memory in values.get("memories", [])
+            ]
+            values["goals"] = [Goal(**goal) for goal in values.get("goals", [])]
             simulation.characters[character_id] = Character(**values)
         simulation.branches = {
             branch_id: Branch(**raw)
