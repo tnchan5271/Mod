@@ -201,6 +201,9 @@ class SimulationTest(unittest.TestCase):
             "shipments",
             "mercenary_contracts",
             "marriages",
+            "family_links",
+            "armies",
+            "vassal_contracts",
         ):
             legacy.pop(key, None)
         for raw in legacy["characters"].values():
@@ -212,6 +215,18 @@ class SimulationTest(unittest.TestCase):
             raw.pop("reputation", None)
             raw.pop("titles", None)
             raw.pop("achievements", None)
+            raw.pop("bloodline", None)
+        for raw in legacy["clans"].values():
+            raw.pop("family_laws", None)
+        for raw in legacy["wars"].values():
+            raw.pop("army_ids", None)
+            raw.pop("vassal_contract_ids", None)
+        for raw in legacy["branches"].values():
+            raw.pop("ledger", None)
+        for raw in legacy["factions"].values():
+            raw.pop("leader_id", None)
+            raw.pop("treasury", None)
+        legacy["sect"].pop("inventory", None)
         restored = Simulation.from_snapshot(legacy)
         self.assertEqual(restored.characters["player"].affiliation, "sect")
         self.assertEqual(restored.characters["player"].social_roles, [])
@@ -220,6 +235,13 @@ class SimulationTest(unittest.TestCase):
         self.assertEqual(restored.characters["player"].reputation, {})
         self.assertEqual(restored.tan_tu, {})
         self.assertEqual(restored.marriages, {})
+        self.assertEqual(restored.family_links, {})
+        self.assertEqual(restored.characters["player"].bloodline, {})
+        self.assertEqual(restored.clans["clan_ly"].family_laws, {})
+        self.assertEqual(restored.armies, {})
+        self.assertEqual(restored.vassal_contracts, {})
+        self.assertEqual(restored.sect.inventory, {})
+        self.assertTrue(all(war.army_ids == [] for war in restored.wars.values()))
 
     def test_tan_tu_requires_leaving_existing_organization(self) -> None:
         simulation = self.make_simulation()
@@ -1449,6 +1471,294 @@ class SimulationTest(unittest.TestCase):
         self.assertEqual(restored.clans["clan_ly"].treasury, 100)
         self.assertEqual(restored.clans["clan_ly"].stage, "founding")
         self.assertEqual(restored.marriages, {})
+
+    def test_family_tree_multigenerational_bloodline_and_cycles(self) -> None:
+        simulation = self.make_simulation()
+        ly = simulation.characters["ly"]
+        ly.bloodline = {"thien_phu": 80}
+        child = Character(
+            id="ly_child",
+            name="Ly Child",
+            role="disciple",
+            affiliation="clan",
+            clan_id="clan_ly",
+            bloodline={"can_co": 40},
+        )
+        grandchild = Character(
+            id="ly_grandchild",
+            name="Ly Grandchild",
+            role="disciple",
+            affiliation="clan",
+            clan_id="clan_ly",
+        )
+        simulation.characters[child.id] = child
+        simulation.characters[grandchild.id] = grandchild
+        simulation.record_parent_child("clan_ly", "ly", child.id)
+        simulation.record_parent_child("clan_ly", child.id, grandchild.id)
+        self.assertEqual(simulation.family_generation("ly"), 0)
+        self.assertEqual(simulation.family_generation(child.id), 1)
+        self.assertEqual(simulation.family_generation(grandchild.id), 2)
+        self.assertEqual(
+            simulation.family_ancestors(grandchild.id), ["ly", "ly_child"]
+        )
+        self.assertEqual(
+            set(simulation.family_descendants("ly")), {child.id, grandchild.id}
+        )
+        self.assertEqual(
+            simulation.bloodline_traits(grandchild.id),
+            {"can_co": 20, "thien_phu": 20},
+        )
+        self.assertEqual(simulation.bloodline_score(grandchild.id), 40)
+        tree = simulation.family_tree("clan_ly")
+        self.assertEqual(len(tree["links"]), 2)
+        self.assertEqual(tree["generations"][grandchild.id], 2)
+        with self.assertRaises(ValueError):
+            simulation.record_parent_child("clan_ly", grandchild.id, "ly")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "family_save.json"
+            simulation.save(path)
+            loaded = Simulation.load(path)
+        self.assertEqual(loaded.snapshot(), simulation.snapshot())
+        self.assertEqual(loaded.family_generation(grandchild.id), 2)
+
+    def test_family_laws_control_succession_marriage_and_discipline(self) -> None:
+        simulation = self.make_simulation()
+        ly = simulation.characters["ly"]
+        ly.bloodline = {"thien_phu": 100}
+        child = Character(
+            id="ly_child",
+            name="Ly Child",
+            role="disciple",
+            affiliation="clan",
+            clan_id="clan_ly",
+            age=30,
+        )
+        simulation.characters[child.id] = child
+        simulation.record_parent_child("clan_ly", "ly", child.id)
+        simulation.set_family_law("clan_ly", "succession", "primogeniture")
+        succession = simulation.succeed_clan("clan_ly")
+        self.assertTrue(succession["completed"])
+        self.assertEqual(succession["heir_id"], child.id)
+        self.assertEqual(simulation.clans["clan_ly"].leader_id, child.id)
+        grandchild = Character(
+            id="ly_grandchild",
+            name="Ly Grandchild",
+            role="disciple",
+            affiliation="clan",
+            clan_id="clan_tran",
+        )
+        simulation.characters[grandchild.id] = grandchild
+        simulation.record_parent_child("clan_tran", child.id, grandchild.id)
+        self.assertEqual(simulation.family_generation(grandchild.id), 2)
+        simulation.set_family_law("clan_tran", "marriage", "no_close_relative")
+        with self.assertRaises(ValueError):
+            simulation.marry_clans(
+                "clan_ly", child.id, "clan_tran", grandchild.id
+            )
+        simulation.set_family_law("clan_ly", "marriage", "clan_only")
+        with self.assertRaises(ValueError):
+            simulation.marry_clans("clan_ly", child.id, "clan_tran", "tran")
+        spouse = Character(
+            id="ly_spouse",
+            name="Ly Spouse",
+            role="disciple",
+            affiliation="clan",
+            clan_id="clan_ly",
+        )
+        simulation.characters[spouse.id] = spouse
+        previous_stability = simulation.clans["clan_ly"].stability
+        simulation.marry_clans("clan_ly", child.id, "clan_ly", spouse.id)
+        self.assertEqual(
+            simulation.clans["clan_ly"].stability, previous_stability + 2
+        )
+        simulation.set_family_law("clan_ly", "discipline", "family")
+        punished = simulation.judge_clan_member("clan_ly", "ly", "punish")
+        self.assertEqual(punished["grievance"], 20)
+        simulation.set_family_law("clan_ly", "discipline", "sect")
+        with self.assertRaises(ValueError):
+            simulation.judge_clan_member("clan_ly", "ly", "pardon")
+        pardoned = simulation.judge_clan_member(
+            "clan_ly", "ly", "pardon", actor_id="player"
+        )
+        self.assertEqual(pardoned["grievance"], 0)
+
+    def test_clan_estate_distribution_conserves_assets(self) -> None:
+        simulation = self.make_simulation()
+        clan = simulation.clans["clan_ly"]
+        clan.treasury = 300
+        clan.inventory = {"herb": 10, "pill": 4}
+        child = Character(
+            id="ly_child",
+            name="Ly Child",
+            role="disciple",
+            affiliation="clan",
+            clan_id="clan_ly",
+        )
+        simulation.characters[child.id] = child
+        simulation.record_parent_child("clan_ly", "ly", child.id)
+        result = simulation.distribute_clan_estate("clan_ly", child.id)
+        self.assertEqual(result["treasury_transferred"], 300)
+        self.assertEqual(clan.treasury, 0)
+        self.assertEqual(clan.inventory, {})
+        self.assertEqual(child.inventory["linh_thach"], 300)
+        self.assertEqual(child.inventory["herb"], 10)
+        self.assertEqual(child.inventory["pill"], 4)
+        self.assertEqual(clan.ledger[-1]["amount"], -300)
+        equal_simulation = self.make_simulation()
+        equal_clan = equal_simulation.clans["clan_ly"]
+        equal_clan.treasury = 300
+        equal_clan.inventory = {"herb": 10}
+        equal_child = Character(
+            id="ly_child",
+            name="Ly Child",
+            role="disciple",
+            affiliation="clan",
+            clan_id="clan_ly",
+        )
+        equal_simulation.characters[equal_child.id] = equal_child
+        equal_simulation.set_family_law("clan_ly", "inheritance", "equal")
+        equal_simulation.distribute_clan_estate("clan_ly")
+        self.assertEqual(equal_clan.treasury, 0)
+        self.assertEqual(equal_clan.inventory, {})
+        self.assertEqual(equal_simulation.characters["ly"].inventory["linh_thach"], 150)
+        self.assertEqual(equal_child.inventory["linh_thach"], 150)
+        self.assertEqual(equal_simulation.characters["ly"].inventory["herb"], 5)
+        self.assertEqual(equal_child.inventory["herb"], 5)
+
+    def test_army_assets_logistics_and_snapshot(self) -> None:
+        simulation = self.make_simulation()
+        simulation.sect.inventory = {"troops": 100, "weapon": 20, "food": 10}
+        army = simulation.create_army(
+            "sect",
+            simulation.sect.id,
+            "Cloud Guard",
+            "player",
+            troops=100,
+            equipment={"weapon": 20},
+            supplies={"food": 10},
+        )
+        self.assertEqual(simulation.sect.inventory, {})
+        self.assertGreater(simulation.army_power(army.id), 0)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "army_save.json"
+            simulation.save(path)
+            loaded = Simulation.load(path)
+        self.assertEqual(loaded.snapshot(), simulation.snapshot())
+        simulation.recruit_troops(army.id, 50, 100)
+        self.assertEqual(army.troop_count, 150)
+        self.assertEqual(simulation.sect.treasury, 0)
+        with self.assertRaises(ValueError):
+            simulation.recruit_troops(army.id, 1, 1)
+        simulation.sect.inventory["food"] = 5
+        simulation.send_army_supplies(army.id, {"food": 5})
+        self.assertEqual(army.supplies["food"], 15)
+        simulation.update_armies()
+        self.assertEqual(army.supplies["food"], 14)
+        returned = simulation.disband_army(army.id)
+        self.assertEqual(returned["returned"]["troops"], 150)
+        self.assertEqual(army.status, "disbanded")
+        self.assertEqual(simulation.army_power(army.id), 0)
+        self.assertEqual(
+            simulation.sect.inventory,
+            {"troops": 150, "weapon": 20, "food": 14},
+        )
+
+    def test_army_contributes_to_war_power(self) -> None:
+        simulation = self.make_simulation()
+        simulation.factions["enemy"] = Faction(
+            "enemy", "Enemy", military=1, territory_defense=1
+        )
+        simulation.sect.inventory = {"troops": 100, "food": 10}
+        army = simulation.create_army(
+            "sect",
+            simulation.sect.id,
+            "War Guard",
+            "player",
+            troops=100,
+            supplies={"food": 10},
+        )
+        war = simulation.declare_war("enemy")
+        simulation.assign_army_to_war(army.id, war["war_id"])
+        result = simulation.fight_war(war["war_id"])
+        baseline = self.make_simulation()
+        baseline.factions["enemy"] = Faction(
+            "enemy", "Enemy", military=1, territory_defense=1
+        )
+        baseline_war = baseline.declare_war("enemy")
+        baseline_result = baseline.fight_war(baseline_war["war_id"])
+        self.assertGreater(result["attacker_power"], baseline_result["attacker_power"])
+
+    def test_vassal_consent_tribute_war_and_termination(self) -> None:
+        simulation = self.make_simulation()
+        contract = simulation.offer_vassal_contract(
+            "branch",
+            "branch_cloud",
+            terms={"allow_exit": True},
+        )
+        with self.assertRaises(ValueError):
+            simulation.respond_vassal_contract(contract.id, "player", "accept")
+        response = simulation.respond_vassal_contract(contract.id, "ly", "accept")
+        self.assertEqual(response["status"], "active")
+        simulation.update_vassals()
+        self.assertEqual(simulation.branches["branch_cloud"].treasury, 180)
+        self.assertEqual(simulation.sect.treasury, 120)
+        branch = simulation.branches["branch_cloud"]
+        branch.inventory.update({"troops": 50, "weapon": 10, "food": 5})
+        army = simulation.create_army(
+            "branch",
+            "branch_cloud",
+            "Cloud vassal guard",
+            "ly",
+            troops=50,
+            equipment={"weapon": 10},
+            supplies={"food": 5},
+        )
+        self.assertGreater(simulation.vassal_military(), 0)
+        simulation.factions["enemy"] = Faction("enemy", "Enemy")
+        war = simulation.declare_war("enemy")
+        simulation.call_vassal_to_war(contract.id, war["war_id"], "player")
+        self.assertIn(contract.id, simulation.wars[war["war_id"]].vassal_contract_ids)
+        terminated = simulation.terminate_vassal_contract(contract.id, "ly")
+        self.assertEqual(terminated["status"], "terminated")
+        self.assertEqual(simulation.vassal_military(), 0)
+        self.assertEqual(simulation.armies[army.id].owner_id, "branch_cloud")
+
+    def test_vassal_obligation_rejection_and_expiry(self) -> None:
+        simulation = self.make_simulation()
+        rejected = simulation.offer_vassal_contract(
+            "clan",
+            "clan_tran",
+            terms={"tribute_rate": 1, "military_obligation": 1000, "autonomy": 0},
+        )
+        response = simulation.respond_vassal_contract(rejected.id, "tran", "accept")
+        self.assertEqual(response["status"], "rejected")
+        contract = simulation.offer_vassal_contract(
+            "clan",
+            "clan_vuong",
+            terms={"military_obligation": 10, "allow_exit": True},
+            duration_years=1,
+        )
+        simulation.respond_vassal_contract(contract.id, "vuong", "accept")
+        leader = simulation.characters["vuong"]
+        previous_grievance = leader.grievance
+        report = simulation.update_vassals()
+        self.assertFalse(report[contract.id]["obligation_met"])
+        self.assertEqual(leader.grievance, previous_grievance + 5)
+        simulation.year = 1
+        expired = simulation.update_vassals()
+        self.assertEqual(expired[contract.id]["status"], "expired")
+
+    def test_vassal_suspension_resumes_when_leader_returns(self) -> None:
+        simulation = self.make_simulation()
+        contract = simulation.offer_vassal_contract("branch", "branch_cloud")
+        simulation.respond_vassal_contract(contract.id, "ly", "accept")
+        leader = simulation.characters["ly"]
+        leader.secluded_until = 5
+        suspended = simulation.update_vassals()
+        self.assertEqual(suspended[contract.id]["status"], "suspended")
+        simulation.year = 5
+        resumed = simulation.update_vassals()
+        self.assertEqual(resumed[contract.id]["status"], "active")
 
     def test_json_save_load_round_trip(self) -> None:
         simulation = self.make_simulation()

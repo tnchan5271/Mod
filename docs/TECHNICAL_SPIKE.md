@@ -4,6 +4,8 @@
 
 Xác minh những năng lực tối thiểu trước khi xây thêm module. Tất cả mục dưới đây đang ở trạng thái **chưa kiểm chứng trên game thật**.
 
+Đã có [bằng chứng source công khai và commit pin](P0_EVIDENCE.md); source evidence không thay thế runtime verification và P0 vẫn chưa hoàn tất.
+
 ## Scaffold P0 đã có
 
 `mod/` là spike Mod API v1 tối thiểu: khai báo `mod.yaml`, đăng ký `main.js`, adapter đọc `run.nhanVat`/`tuiDo`, action `thien_dao:spike` và test Node với mock game.
@@ -42,7 +44,7 @@ Các kết quả này chưa chứng minh định danh NPC ổn định qua reloa
 
 ## Ranh giới prototype hiện tại
 
-Prototype Python chỉ chứng minh vòng lặp thiết kế, gồm cả social role, personal contract, favor, world event, personal legacy, scoped reputation, titles, parties, patron influence, elder seats, craft recipes, production batches, trade routes, shipments, war objectives, supply logistics, mercenary contracts, clan assets/ledger, inter-clan marriage, clan succession và clan lifecycle. Nó không đọc, ghi hoặc sửa game/save thật và không tuyên bố tương thích với Vạn Kiếp Tu Tiên. Scaffold `mod/` hiện cũng chỉ được kiểm tra bằng Node mock; cần chạy trong game thật trước khi kết luận API hỗ trợ.
+Prototype Python chỉ chứng minh vòng lặp thiết kế, gồm cả social role, personal contract, favor, world event, personal legacy, scoped reputation, titles, parties, patron influence, elder seats, craft recipes, production batches, trade routes, shipments, war objectives, supply logistics, mercenary contracts, clan assets/ledger, inter-clan marriage, full prototype family links/multigenerational bloodlines/family laws, clan succession/lifecycle, armies, vassal contracts và deterrence. Nó không đọc, ghi hoặc sửa game/save thật và không tuyên bố tương thích với Vạn Kiếp Tu Tiên. Scaffold `mod/` hiện cũng chỉ được kiểm tra bằng Node mock; cần chạy trong game thật trước khi kết luận API hỗ trợ.
 
 ## Definition of done cho spike
 

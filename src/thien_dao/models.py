@@ -97,6 +97,22 @@ AUTHORITY_DOMAINS = (
 )
 
 WAR_OBJECTIVES = ("territory", "tribute", "rescue", "hunt", "defend")
+ARMY_OWNER_TYPES = ("sect", "branch", "clan", "character")
+VASSAL_TYPES = ("branch", "clan", "faction", "character")
+
+FAMILY_LAW_DEFAULTS = {
+    "succession": "designated",
+    "marriage": "free",
+    "inheritance": "primogeniture",
+    "discipline": "family",
+}
+
+FAMILY_LAW_VALUES = {
+    "succession": ("designated", "primogeniture", "strongest", "council"),
+    "marriage": ("free", "clan_only", "no_close_relative"),
+    "inheritance": ("primogeniture", "equal", "leader"),
+    "discipline": ("family", "sect", "pardon"),
+}
 
 TERRITORY_SPECIALIZATIONS = (
     "balanced",
@@ -343,6 +359,7 @@ class Character:
     titles: list[str] = field(default_factory=list)
     achievements: dict[str, int] = field(default_factory=dict)
     secrets: dict[str, Any] = field(default_factory=dict)
+    bloodline: dict[str, int] = field(default_factory=dict)
 
     def is_active(self, year: int) -> bool:
         return self.alive and (
@@ -359,6 +376,7 @@ class Branch:
         default_factory=lambda: {"herb": 40, "pill": 0}
     )
     treasury: int = 100
+    ledger: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
@@ -381,6 +399,8 @@ class Faction:
     territory_defense: int = 50
     attitude: int = 0
     allied: bool = False
+    leader_id: str | None = None
+    treasury: int = 100
 
 
 @dataclass
@@ -397,6 +417,8 @@ class War:
     supplies: dict[str, int] = field(default_factory=dict)
     supply_shortage: int = 0
     mercenary_ids: list[str] = field(default_factory=list)
+    army_ids: list[str] = field(default_factory=list)
+    vassal_contract_ids: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -406,6 +428,35 @@ class MercenaryContract:
     mercenary_id: str
     fee: int
     status: str = "offered"
+
+
+@dataclass
+class Army:
+    id: str
+    name: str
+    owner_type: str
+    owner_id: str
+    commander_id: str
+    troop_count: int = 0
+    equipment: dict[str, int] = field(default_factory=dict)
+    supplies: dict[str, int] = field(default_factory=dict)
+    morale: int = 70
+    veterans: int = 0
+    supply_shortage: int = 0
+    status: str = "active"
+    created_year: int = 0
+
+
+@dataclass
+class VassalContract:
+    id: str
+    patron_id: str
+    vassal_type: str
+    vassal_id: str
+    terms: dict[str, Any] = field(default_factory=dict)
+    status: str = "offered"
+    start_year: int = 0
+    duration_years: int | None = None
 
 
 @dataclass
@@ -420,6 +471,7 @@ class Clan:
     stage: str = "founding"
     heir_id: str | None = None
     ledger: list[dict[str, Any]] = field(default_factory=list)
+    family_laws: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -431,6 +483,17 @@ class Marriage:
     spouse_id: str
     year: int = 0
     status: str = "active"
+
+
+@dataclass
+class FamilyLink:
+    id: str
+    clan_id: str
+    parent_id: str
+    child_id: str
+    kind: str = "blood"
+    year: int = 0
+    active: bool = True
 
 
 @dataclass
@@ -465,3 +528,4 @@ class Sect:
     vitality: int = 70
     stability: int = 70
     stage: str = "founding"
+    inventory: dict[str, int] = field(default_factory=dict)

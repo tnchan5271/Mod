@@ -9,7 +9,11 @@ from typing import Any
 
 from .models import (
     AFFILIATIONS,
+    ARMY_OWNER_TYPES,
+    Army,
     AUTHORITY_DOMAINS,
+    FAMILY_LAW_DEFAULTS,
+    FAMILY_LAW_VALUES,
     ISSUE_WEIGHTS,
     REPUTATION_DIMENSIONS,
     TITLE_REQUIREMENTS,
@@ -17,6 +21,7 @@ from .models import (
     SUCCESSOR_RIGHTS,
     TERRITORY_BUILDING_COSTS,
     TERRITORY_SPECIALIZATIONS,
+    VASSAL_TYPES,
     WAR_OBJECTIVES,
     Branch,
     Character,
@@ -37,6 +42,7 @@ from .models import (
     PersonalContract,
     PersonalLegacy,
     Favor,
+    FamilyLink,
     ReputationChange,
     SocialRole,
     Sect,
@@ -44,6 +50,7 @@ from .models import (
     TanTu,
     Territory,
     TradeRoute,
+    VassalContract,
     War,
     WorldEvent,
 )
@@ -69,6 +76,7 @@ class Simulation:
         self.branches: dict[str, Branch] = {}
         self.clans: dict[str, Clan] = {}
         self.marriages: dict[str, Marriage] = {}
+        self.family_links: dict[str, FamilyLink] = {}
         self.tan_tu: dict[str, TanTu] = {}
         self.contracts: dict[str, Contract] = {}
         self.orders: dict[str, Order] = {}
@@ -89,6 +97,8 @@ class Simulation:
         self.trade_routes: dict[str, TradeRoute] = {}
         self.shipments: dict[str, Shipment] = {}
         self.mercenary_contracts: dict[str, MercenaryContract] = {}
+        self.armies: dict[str, Army] = {}
+        self.vassal_contracts: dict[str, VassalContract] = {}
         self.intelligence: dict[str, dict[str, dict[str, Any]]] = {}
 
     def _score(self, character: Character, issue: str) -> float:
@@ -744,6 +754,7 @@ class Simulation:
                 max(
                     self.legitimacy_score(character_id),
                     character.legitimacy.get("huyet_thong", 0),
+                    self.bloodline_score(character_id),
                 ),
                 1,
             ),
@@ -762,8 +773,14 @@ class Simulation:
             raise KeyError(clan_id)
         if spouse_clan is None:
             raise KeyError(spouse_clan_id)
-        if clan_id == spouse_clan_id:
+        marriage_laws = {
+            self.family_law(clan_id, "marriage"),
+            self.family_law(spouse_clan_id, "marriage"),
+        }
+        if clan_id == spouse_clan_id and "clan_only" not in marriage_laws:
             raise ValueError("Clan marriage requires two different clans")
+        if clan_id != spouse_clan_id and "clan_only" in marriage_laws:
+            raise ValueError("Clan law prohibits inter-clan marriage")
         character = self.characters.get(character_id)
         spouse = self.characters.get(spouse_id)
         if character is None:
@@ -776,6 +793,10 @@ class Simulation:
             raise ValueError("Marriage partners must belong to their stated clans")
         if character_id == spouse_id:
             raise ValueError("A character cannot marry themselves")
+        if "no_close_relative" in marriage_laws and self.are_relatives(
+            character_id, spouse_id
+        ):
+            raise ValueError("Clan law prohibits marriage between relatives")
         for marriage in self.marriages.values():
             if marriage.status != "active":
                 continue
@@ -791,7 +812,10 @@ class Simulation:
             year=self.year,
         )
         self.marriages[marriage.id] = marriage
-        for current in (clan, spouse_clan):
+        affected_clans = (
+            (clan,) if clan_id == spouse_clan_id else (clan, spouse_clan)
+        )
+        for current in affected_clans:
             current.vitality = _clamp(current.vitality + 2)
             current.stability = _clamp(current.stability + 2)
         self.record_history(
@@ -831,13 +855,64 @@ class Simulation:
             }
         )
 
+    def _select_clan_heir(self, clan: Clan) -> Character:
+        law = self.family_law(clan.id, "succession")
+        if law in {"designated", "council"}:
+            heir = self.characters.get(clan.heir_id or "")
+            if heir is None:
+                raise ValueError("No designated clan heir")
+            return heir
+        candidates = [
+            character
+            for character in self.characters.values()
+            if character.clan_id == clan.id
+            and character.is_active(self.year)
+            and character.id != clan.leader_id
+        ]
+        if law == "primogeniture":
+            descendants = [
+                character
+                for character in candidates
+                if self._family_path(clan.leader_id, character.id)
+            ]
+            if descendants:
+                candidates = descendants
+            elif clan.heir_id:
+                candidates = [
+                    character
+                    for character in candidates
+                    if character.id == clan.heir_id
+                ]
+            if not candidates:
+                raise ValueError("Primogeniture requires a clan descendant")
+            heir = max(
+                candidates,
+                key=lambda character: (
+                    character.age,
+                    self.family_generation(character.id),
+                    character.id,
+                ),
+            )
+        elif law == "strongest":
+            if not candidates:
+                raise ValueError("No eligible clan heir")
+            heir = max(
+                candidates,
+                key=lambda character: (
+                    character.combat + character.cultivation,
+                    character.id,
+                ),
+            )
+        else:
+            raise ValueError(f"Unknown clan succession law: {law}")
+        clan.heir_id = heir.id
+        return heir
+
     def succeed_clan(self, clan_id: str) -> dict[str, Any]:
         clan = self.clans.get(clan_id)
         if clan is None:
             raise KeyError(clan_id)
-        heir = self.characters.get(clan.heir_id or "")
-        if heir is None:
-            raise ValueError("No designated clan heir")
+        heir = self._select_clan_heir(clan)
         if not heir.is_active(self.year) or heir.clan_id != clan_id:
             raise ValueError("Clan heir is not active in the clan")
         if heir.id == clan.leader_id:
@@ -861,9 +936,15 @@ class Simulation:
         legitimacy = max(
             self.legitimacy_score(heir.id),
             heir.legitimacy.get("huyet_thong", 0),
+            self.bloodline_score(heir.id),
+        )
+        support_required = (
+            60 if self.family_law(clan_id, "succession") == "council" else 50
         )
         completed = (
-            legitimacy >= 50 and clan.stability >= 30 and support >= 50
+            legitimacy >= 50
+            and clan.stability >= 30
+            and support >= support_required
         )
         result = {
             "completed": completed,
@@ -970,6 +1051,419 @@ class Simulation:
                 "treasury": clan.treasury,
             }
         return result
+
+    def _family_path(
+        self,
+        start_id: str,
+        target_id: str,
+        clan_id: str | None = None,
+        seen: set[str] | None = None,
+    ) -> bool:
+        if start_id == target_id:
+            return True
+        visited = set(seen or [])
+        if start_id in visited:
+            return False
+        visited.add(start_id)
+        for link in self.family_links.values():
+            if not link.active or link.parent_id != start_id:
+                continue
+            if clan_id is not None and link.clan_id != clan_id:
+                continue
+            if self._family_path(link.child_id, target_id, clan_id, visited):
+                return True
+        return False
+
+    def record_parent_child(
+        self,
+        clan_id: str,
+        parent_id: str,
+        child_id: str,
+        kind: str = "blood",
+    ) -> FamilyLink:
+        if clan_id not in self.clans:
+            raise KeyError(clan_id)
+        parent = self.characters.get(parent_id)
+        child = self.characters.get(child_id)
+        if parent is None:
+            raise KeyError(parent_id)
+        if child is None:
+            raise KeyError(child_id)
+        if parent_id == child_id:
+            raise ValueError("A character cannot be their own parent")
+        if child.clan_id != clan_id:
+            raise ValueError("Child must belong to the stated clan")
+        if kind not in {"blood", "adopted"}:
+            raise ValueError("Family link kind must be blood or adopted")
+        if self._family_path(child_id, parent_id):
+            raise ValueError("Family link would create a cycle")
+        for link in self.family_links.values():
+            if (
+                link.active
+                and link.clan_id == clan_id
+                and link.parent_id == parent_id
+                and link.child_id == child_id
+                and link.kind == kind
+            ):
+                raise ValueError("Family link already exists")
+        link = FamilyLink(
+            id=f"family_link_{len(self.family_links)}",
+            clan_id=clan_id,
+            parent_id=parent_id,
+            child_id=child_id,
+            kind=kind,
+            year=self.year,
+        )
+        self.family_links[link.id] = link
+        self.record_history(
+            "family_link_created",
+            child_id,
+            f"{parent.name} -> {child.name} ({kind})",
+        )
+        return link
+
+    def family_ancestors(self, character_id: str) -> list[str]:
+        if character_id not in self.characters:
+            raise KeyError(character_id)
+        found: set[str] = set()
+        pending = [character_id]
+        while pending:
+            current = pending.pop(0)
+            for link in self.family_links.values():
+                if not link.active or link.child_id != current:
+                    continue
+                parent_id = link.parent_id
+                if parent_id == character_id or parent_id in found:
+                    continue
+                found.add(parent_id)
+                pending.append(parent_id)
+        return sorted(found)
+
+    def family_descendants(self, character_id: str) -> list[str]:
+        if character_id not in self.characters:
+            raise KeyError(character_id)
+        found: set[str] = set()
+        pending = [character_id]
+        while pending:
+            current = pending.pop(0)
+            for link in self.family_links.values():
+                if not link.active or link.parent_id != current:
+                    continue
+                child_id = link.child_id
+                if child_id == character_id or child_id in found:
+                    continue
+                found.add(child_id)
+                pending.append(child_id)
+        return sorted(found)
+
+    def family_generation(self, character_id: str) -> int:
+        if character_id not in self.characters:
+            raise KeyError(character_id)
+        memo: dict[str, int] = {}
+
+        def visit(current_id: str, visiting: set[str]) -> int:
+            if current_id in memo:
+                return memo[current_id]
+            if current_id in visiting:
+                raise ValueError("Family tree contains a cycle")
+            parents = [
+                link.parent_id
+                for link in self.family_links.values()
+                if link.active and link.child_id == current_id
+            ]
+            if not parents:
+                memo[current_id] = 0
+                return 0
+            next_visiting = visiting | {current_id}
+            value = 1 + max(visit(parent_id, next_visiting) for parent_id in parents)
+            memo[current_id] = value
+            return value
+
+        return visit(character_id, set())
+
+    def bloodline_traits(self, character_id: str) -> dict[str, int]:
+        if character_id not in self.characters:
+            raise KeyError(character_id)
+        memo: dict[str, dict[str, int]] = {}
+
+        def visit(current_id: str, visiting: set[str]) -> dict[str, int]:
+            if current_id in memo:
+                return deepcopy(memo[current_id])
+            if current_id in visiting:
+                raise ValueError("Family tree contains a cycle")
+            character = self.characters.get(current_id)
+            if character is None:
+                return {}
+            traits = {
+                str(trait): max(0, int(value))
+                for trait, value in character.bloodline.items()
+            }
+            next_visiting = visiting | {current_id}
+            for link in self.family_links.values():
+                if (
+                    not link.active
+                    or link.kind != "blood"
+                    or link.child_id != current_id
+                ):
+                    continue
+                for trait, value in visit(link.parent_id, next_visiting).items():
+                    inherited = value // 2
+                    if inherited:
+                        traits[trait] = min(
+                            100, traits.get(trait, 0) + inherited
+                        )
+            memo[current_id] = traits
+            return deepcopy(traits)
+
+        return visit(character_id, set())
+
+    def bloodline_score(self, character_id: str) -> int:
+        return min(100, sum(self.bloodline_traits(character_id).values()))
+
+    def family_tree(self, clan_id: str) -> dict[str, Any]:
+        if clan_id not in self.clans:
+            raise KeyError(clan_id)
+        related = {
+            character.id
+            for character in self.characters.values()
+            if character.clan_id == clan_id
+        }
+        links = [
+            link for link in self.family_links.values() if link.clan_id == clan_id
+        ]
+        for link in links:
+            related.update({link.parent_id, link.child_id})
+        return {
+            "clan_id": clan_id,
+            "characters": sorted(related),
+            "generations": {
+                character_id: self.family_generation(character_id)
+                for character_id in sorted(related)
+            },
+            "bloodlines": {
+                character_id: self.bloodline_traits(character_id)
+                for character_id in sorted(related)
+            },
+            "links": [asdict(link) for link in links],
+        }
+
+    def are_relatives(self, first_id: str, second_id: str) -> bool:
+        if first_id not in self.characters:
+            raise KeyError(first_id)
+        if second_id not in self.characters:
+            raise KeyError(second_id)
+        if first_id == second_id:
+            return True
+        if first_id in self.family_ancestors(second_id):
+            return True
+        if second_id in self.family_ancestors(first_id):
+            return True
+        first_parents = {
+            link.parent_id
+            for link in self.family_links.values()
+            if link.active and link.child_id == first_id
+        }
+        second_parents = {
+            link.parent_id
+            for link in self.family_links.values()
+            if link.active and link.child_id == second_id
+        }
+        return bool(first_parents & second_parents)
+
+    def set_family_law(
+        self,
+        clan_id: str,
+        kind: str,
+        value: str,
+        actor_id: str | None = None,
+    ) -> dict[str, Any]:
+        clan = self.clans.get(clan_id)
+        if clan is None:
+            raise KeyError(clan_id)
+        if kind not in FAMILY_LAW_VALUES:
+            raise ValueError(f"Unknown family law: {kind}")
+        if value not in FAMILY_LAW_VALUES[kind]:
+            raise ValueError(f"Invalid value for family law {kind}: {value}")
+        actor = self.characters.get(actor_id or clan.leader_id)
+        if actor is None:
+            raise KeyError(actor_id or clan.leader_id)
+        if not actor.is_active(self.year) or actor.id != clan.leader_id:
+            raise ValueError("Only the active clan leader can change family law")
+        clan.family_laws[kind] = value
+        self.record_history(
+            "family_law_changed",
+            actor.id,
+            f"{clan.name} {kind}={value}",
+        )
+        self.record_world_event(
+            "family_law_changed",
+            f"{clan.name} đổi gia pháp {kind}: {value}",
+            actor_ids=[actor.id],
+            public=False,
+        )
+        return {"clan_id": clan_id, "kind": kind, "value": value}
+
+    def family_law(self, clan_id: str, kind: str) -> str:
+        clan = self.clans.get(clan_id)
+        if clan is None:
+            raise KeyError(clan_id)
+        if kind not in FAMILY_LAW_DEFAULTS:
+            raise ValueError(f"Unknown family law: {kind}")
+        return str(clan.family_laws.get(kind, FAMILY_LAW_DEFAULTS[kind]))
+
+    def judge_clan_member(
+        self,
+        clan_id: str,
+        character_id: str,
+        decision: str,
+        actor_id: str | None = None,
+    ) -> dict[str, Any]:
+        clan = self.clans.get(clan_id)
+        if clan is None:
+            raise KeyError(clan_id)
+        target = self.characters.get(character_id)
+        if target is None:
+            raise KeyError(character_id)
+        if target.clan_id != clan_id:
+            raise ValueError("Target must belong to the clan")
+        if decision not in {"punish", "pardon"}:
+            raise ValueError("Decision must be punish or pardon")
+        law = self.family_law(clan_id, "discipline")
+        if law == "pardon" and decision != "pardon":
+            raise ValueError("Clan law requires pardon")
+        actor = self.characters.get(actor_id or clan.leader_id)
+        if actor is None or not actor.is_active(self.year):
+            raise ValueError("Judging authority is not active")
+        if law == "sect":
+            if actor.id != self.sect.master_id:
+                raise ValueError("Sect law requires the sect master")
+        elif actor.id != clan.leader_id:
+            raise ValueError("Only the clan leader can judge this member")
+        if decision == "punish":
+            target.grievance = _clamp(target.grievance + 20)
+            target.loyalty["clan"] = _clamp(target.loyalty.get("clan", 50) - 10)
+        else:
+            target.grievance = max(0, target.grievance - 20)
+        self.record_history(
+            "clan_discipline",
+            actor.id,
+            f"{target.name} {decision} under {law} law",
+        )
+        return {
+            "clan_id": clan_id,
+            "character_id": character_id,
+            "decision": decision,
+            "grievance": target.grievance,
+        }
+
+    def _transfer_clan_assets(
+        self,
+        clan: Clan,
+        character: Character,
+        amount: int,
+        items: dict[str, int],
+    ) -> None:
+        if amount < 0 or clan.treasury < amount:
+            raise ValueError("Insufficient clan treasury")
+        for item, count in items.items():
+            if (
+                not isinstance(item, str)
+                or not item
+                or not isinstance(count, int)
+                or isinstance(count, bool)
+                or count < 0
+                or clan.inventory.get(item, 0) < count
+            ):
+                raise ValueError(f"Invalid clan inventory transfer: {item}")
+        clan.treasury -= amount
+        character.inventory["linh_thach"] = (
+            character.inventory.get("linh_thach", 0) + amount
+        )
+        clan.ledger.append(
+            {
+                "year": self.year,
+                "actor_id": character.id,
+                "amount": -amount,
+                "balance": clan.treasury,
+                "description": f"Inheritance to {character.name}",
+            }
+        )
+        for item, count in items.items():
+            if count == 0:
+                continue
+            clan.inventory[item] -= count
+            if clan.inventory[item] == 0:
+                del clan.inventory[item]
+            character.inventory[item] = (
+                character.inventory.get(item, 0) + count
+            )
+
+    def distribute_clan_estate(
+        self, clan_id: str, recipient_id: str | None = None
+    ) -> dict[str, Any]:
+        clan = self.clans.get(clan_id)
+        if clan is None:
+            raise KeyError(clan_id)
+        law = self.family_law(clan_id, "inheritance")
+        if law == "equal":
+            if recipient_id is not None:
+                raise ValueError("Equal inheritance chooses recipients automatically")
+            recipients = [
+                character
+                for character in self.characters.values()
+                if character.clan_id == clan_id and character.is_active(self.year)
+            ]
+            if not recipients:
+                raise ValueError("No active clan members to inherit")
+            treasury_share = clan.treasury // len(recipients)
+            item_shares = {
+                item: count // len(recipients)
+                for item, count in clan.inventory.items()
+            }
+            for recipient in recipients:
+                self._transfer_clan_assets(
+                    clan, recipient, treasury_share, item_shares
+                )
+            self.record_history(
+                "clan_estate_distributed",
+                clan.leader_id,
+                f"{clan.name} distributed estate equally",
+            )
+            return {
+                "law": law,
+                "recipients": [character.id for character in recipients],
+                "remaining_treasury": clan.treasury,
+                "remaining_inventory": deepcopy(clan.inventory),
+            }
+        recipient = self.characters.get(recipient_id or clan.heir_id or "")
+        if recipient is None and law == "leader":
+            recipient = self.characters.get(clan.leader_id)
+        if recipient is None:
+            raise ValueError("No eligible estate recipient")
+        if not recipient.is_active(self.year) or recipient.clan_id != clan_id:
+            raise ValueError("Estate recipient must be an active clan member")
+        if law == "leader" and recipient.id != clan.leader_id:
+            raise ValueError("Leader law requires the current clan leader")
+        if law == "primogeniture" and not (
+            recipient.id == clan.heir_id
+            or self._family_path(clan.leader_id, recipient.id)
+        ):
+            raise ValueError("Primogeniture requires a descendant or designated heir")
+        items = deepcopy(clan.inventory)
+        amount = clan.treasury
+        self._transfer_clan_assets(clan, recipient, amount, items)
+        self.record_history(
+            "clan_estate_distributed",
+            recipient.id,
+            f"{clan.name} transferred estate to {recipient.name}",
+        )
+        return {
+            "law": law,
+            "recipient_id": recipient.id,
+            "treasury_transferred": amount,
+            "items_transferred": items,
+            "remaining_treasury": clan.treasury,
+        }
 
     def _validate_policy(self, key: str, value: Any) -> None:
         if key == "tribute_rate_cap":
@@ -2270,6 +2764,668 @@ class Simulation:
             "fee_paid": fee_paid,
         }
 
+    def _army_owner(self, owner_type: str, owner_id: str) -> Any:
+        if owner_type == "sect":
+            if owner_id != self.sect.id:
+                raise KeyError(owner_id)
+            return self.sect
+        if owner_type == "branch":
+            owner = self.branches.get(owner_id)
+        elif owner_type == "clan":
+            owner = self.clans.get(owner_id)
+        elif owner_type == "character":
+            owner = self.characters.get(owner_id)
+        else:
+            raise ValueError(f"Unknown army owner type: {owner_type}")
+        if owner is None:
+            raise KeyError(owner_id)
+        return owner
+
+    def _owner_leader_id(self, owner_type: str, owner_id: str) -> str:
+        owner = self._army_owner(owner_type, owner_id)
+        if owner_type == "sect":
+            return owner.master_id
+        if owner_type == "character":
+            return owner.id
+        return owner.leader_id
+
+    def _change_owner_treasury(
+        self,
+        owner_type: str,
+        owner_id: str,
+        amount: int,
+        description: str,
+        actor_id: str,
+    ) -> int:
+        owner = self._army_owner(owner_type, owner_id)
+        if owner_type == "character":
+            balance = owner.inventory.get("linh_thach", 0) + amount
+            if balance < 0:
+                raise ValueError("Insufficient character treasury")
+            owner.inventory["linh_thach"] = balance
+            return balance
+        balance = owner.treasury + amount
+        if balance < 0:
+            raise ValueError("Insufficient owner treasury")
+        owner.treasury = balance
+        owner.ledger.append(
+            {
+                "year": self.year,
+                "actor_id": actor_id,
+                "amount": amount,
+                "balance": balance,
+                "description": description,
+            }
+        )
+        return balance
+
+    def _validate_army_items(
+        self, items: dict[str, int], allow_zero: bool = False
+    ) -> None:
+        if not isinstance(items, dict):
+            raise ValueError("Army items must be a dictionary")
+        for item, count in items.items():
+            if (
+                not isinstance(item, str)
+                or not item
+                or not isinstance(count, int)
+                or isinstance(count, bool)
+                or count < 0
+                or (count == 0 and not allow_zero)
+            ):
+                raise ValueError(f"Invalid army item: {item}")
+
+    def create_army(
+        self,
+        owner_type: str,
+        owner_id: str,
+        name: str,
+        commander_id: str,
+        troops: int = 0,
+        equipment: dict[str, int] | None = None,
+        supplies: dict[str, int] | None = None,
+    ) -> Army:
+        if owner_type not in ARMY_OWNER_TYPES:
+            raise ValueError(f"Unknown army owner type: {owner_type}")
+        self._army_owner(owner_type, owner_id)
+        if not isinstance(name, str) or not name:
+            raise ValueError("Army name cannot be empty")
+        commander = self.characters.get(commander_id)
+        if commander is None or not commander.is_active(self.year):
+            raise ValueError("Army commander must be active")
+        leader_id = self._owner_leader_id(owner_type, owner_id)
+        if owner_type in {"branch", "clan", "character"} and commander_id != leader_id:
+            raise ValueError("Commander must lead the army owner")
+        if owner_type == "sect" and commander.affiliation == "tan_tu":
+            raise ValueError("Tan tu cannot command a sect army")
+        if not isinstance(troops, int) or isinstance(troops, bool) or troops < 0:
+            raise ValueError("Army troops must be a non-negative integer")
+        equipment = deepcopy(equipment or {})
+        supplies = deepcopy(supplies or {})
+        self._validate_army_items(equipment, allow_zero=True)
+        self._validate_army_items(supplies, allow_zero=True)
+        if "troops" in equipment or "troops" in supplies:
+            raise ValueError("Troops must use the dedicated troops argument")
+        inventory = self._owner_inventory(owner_type, owner_id)
+        required = {"troops": troops}
+        for item, count in [*equipment.items(), *supplies.items()]:
+            required[item] = required.get(item, 0) + count
+        for item, count in required.items():
+            if inventory.get(item, 0) < count:
+                raise ValueError(f"Insufficient {item} in owner inventory")
+        for item, count in required.items():
+            if count == 0:
+                continue
+            inventory[item] -= count
+            if inventory[item] == 0:
+                del inventory[item]
+        army = Army(
+            id=f"army_{len(self.armies)}",
+            name=name,
+            owner_type=owner_type,
+            owner_id=owner_id,
+            commander_id=commander_id,
+            troop_count=troops,
+            equipment=equipment,
+            supplies=supplies,
+            created_year=self.year,
+        )
+        self.armies[army.id] = army
+        self.record_history(
+            "army_created", commander_id, f"{commander.name} created {name}"
+        )
+        return army
+
+    def recruit_troops(self, army_id: str, count: int, cost: int) -> dict[str, Any]:
+        army = self.armies.get(army_id)
+        if army is None:
+            raise KeyError(army_id)
+        if army.status != "active":
+            raise ValueError("Army is not active")
+        if not isinstance(count, int) or isinstance(count, bool) or count <= 0:
+            raise ValueError("Recruit count must be a positive integer")
+        if not isinstance(cost, int) or isinstance(cost, bool) or cost <= 0:
+            raise ValueError("Recruitment cost must be a positive integer")
+        actor_id = self._owner_leader_id(army.owner_type, army.owner_id)
+        actor = self.characters.get(actor_id)
+        if actor is None or not actor.is_active(self.year):
+            raise ValueError("Army owner leader must be active")
+        self._change_owner_treasury(
+            army.owner_type,
+            army.owner_id,
+            -cost,
+            f"Recruit troops for {army.name}",
+            actor_id,
+        )
+        army.troop_count += count
+        self.record_history(
+            "troops_recruited", actor_id, f"{army.name} recruited {count} troops"
+        )
+        return {"army_id": army_id, "troop_count": army.troop_count, "cost": cost}
+
+    def send_army_supplies(
+        self, army_id: str, items: dict[str, int]
+    ) -> dict[str, Any]:
+        army = self.armies.get(army_id)
+        if army is None:
+            raise KeyError(army_id)
+        if army.status != "active":
+            raise ValueError("Army is not active")
+        self._validate_army_items(items)
+        if not items:
+            raise ValueError("Army supplies cannot be empty")
+        inventory = self._owner_inventory(army.owner_type, army.owner_id)
+        for item, count in items.items():
+            if inventory.get(item, 0) < count:
+                raise ValueError(f"Insufficient {item}")
+        for item, count in items.items():
+            inventory[item] -= count
+            if inventory[item] == 0:
+                del inventory[item]
+            army.supplies[item] = army.supplies.get(item, 0) + count
+        self.record_history(
+            "army_supplies_sent",
+            self._owner_leader_id(army.owner_type, army.owner_id),
+            f"{army.name} received supplies",
+        )
+        return {"army_id": army_id, "supplies": deepcopy(army.supplies)}
+
+    def update_armies(self) -> dict[str, dict[str, Any]]:
+        report: dict[str, dict[str, Any]] = {}
+        for army_id in sorted(self.armies):
+            army = self.armies[army_id]
+            if army.status != "active":
+                continue
+            required_food = max(1, army.troop_count // 100) if army.troop_count else 0
+            if required_food and army.supplies.get("food", 0) >= required_food:
+                army.supplies["food"] -= required_food
+                if army.supplies["food"] == 0:
+                    del army.supplies["food"]
+                army.supply_shortage = max(0, army.supply_shortage - 1)
+                army.morale = _clamp(army.morale + 1)
+            elif required_food:
+                army.supply_shortage += 1
+                army.morale = _clamp(army.morale - 5)
+                if army.supply_shortage == 3:
+                    self.record_history(
+                        "army_supply_crisis",
+                        army.commander_id,
+                        f"{army.name} has a supply crisis",
+                    )
+            else:
+                army.morale = _clamp(army.morale + 1)
+            commander = self.characters.get(army.commander_id)
+            if commander is None or not commander.is_active(self.year):
+                army.morale = _clamp(army.morale - 3)
+            report[army_id] = {
+                "troop_count": army.troop_count,
+                "morale": army.morale,
+                "supply_shortage": army.supply_shortage,
+                "supplies": deepcopy(army.supplies),
+            }
+        return report
+
+    def disband_army(self, army_id: str) -> dict[str, Any]:
+        army = self.armies.get(army_id)
+        if army is None:
+            raise KeyError(army_id)
+        if army.status != "active":
+            raise ValueError("Army is not active")
+        inventory = self._owner_inventory(army.owner_type, army.owner_id)
+        returned = {"troops": army.troop_count}
+        for item, count in [*army.equipment.items(), *army.supplies.items()]:
+            returned[item] = returned.get(item, 0) + count
+        for item, count in returned.items():
+            inventory[item] = inventory.get(item, 0) + count
+        army.troop_count = 0
+        army.equipment = {}
+        army.supplies = {}
+        army.status = "disbanded"
+        self.record_history(
+            "army_disbanded",
+            self._owner_leader_id(army.owner_type, army.owner_id),
+            f"{army.name} disbanded and returned assets",
+        )
+        return {"army_id": army_id, "returned": returned}
+
+    def assign_army_to_war(self, army_id: str, war_id: str) -> dict[str, Any]:
+        army = self.armies.get(army_id)
+        war = self.wars.get(war_id)
+        if army is None:
+            raise KeyError(army_id)
+        if war is None:
+            raise KeyError(war_id)
+        if war.status != "active" or army.status != "active":
+            raise ValueError("War and army must be active")
+        if war.attacker_id != self.sect.id or army.owner_type != "sect":
+            raise ValueError("Only sect armies can join this war")
+        if army_id in war.army_ids:
+            raise ValueError("Army is already assigned to war")
+        war.army_ids.append(army_id)
+        self.record_history(
+            "army_assigned_to_war",
+            self._owner_leader_id(army.owner_type, army.owner_id),
+            f"{army.name} joined {war.id}",
+        )
+        return {"war_id": war_id, "army_id": army_id}
+
+    def army_power(self, army_id: str) -> float:
+        army = self.armies.get(army_id)
+        if army is None:
+            raise KeyError(army_id)
+        if army.status != "active" or army.troop_count <= 0:
+            return 0.0
+        commander = self.characters.get(army.commander_id)
+        command = (
+            commander.combat // 10
+            if commander is not None and commander.is_active(self.year)
+            else 0
+        )
+        base = (
+            army.troop_count
+            + sum(army.equipment.values())
+            + command
+            + army.veterans * 2
+        )
+        supply_factor = max(0.25, 1.0 - army.supply_shortage * 0.2)
+        return round(base * (army.morale / 100) * supply_factor, 1)
+
+    def _apply_army_losses(self, army_ids: list[str], losses: int) -> None:
+        for army_id in army_ids:
+            army = self.armies.get(army_id)
+            if army is None or army.status != "active" or army.troop_count <= 0:
+                continue
+            troop_loss = min(army.troop_count, max(1, losses // 10))
+            army.troop_count -= troop_loss
+            army.veterans = max(0, army.veterans - 1)
+            army.morale = _clamp(army.morale - 5)
+
+    def _vassal_entity(self, vassal_type: str, vassal_id: str) -> tuple[Any, str]:
+        if vassal_type == "branch":
+            entity = self.branches.get(vassal_id)
+            leader_id = entity.leader_id if entity is not None else None
+        elif vassal_type == "clan":
+            entity = self.clans.get(vassal_id)
+            leader_id = entity.leader_id if entity is not None else None
+        elif vassal_type == "faction":
+            entity = self.factions.get(vassal_id)
+            leader_id = entity.leader_id if entity is not None else None
+        elif vassal_type == "character":
+            entity = self.characters.get(vassal_id)
+            leader_id = entity.id if entity is not None else None
+        else:
+            raise ValueError(f"Unknown vassal type: {vassal_type}")
+        if entity is None:
+            raise KeyError(vassal_id)
+        if not leader_id:
+            raise ValueError(f"Vassal {vassal_id} has no leader")
+        return entity, leader_id
+
+    def _normalize_vassal_terms(
+        self, terms: dict[str, Any] | None
+    ) -> dict[str, Any]:
+        if terms is None:
+            terms = {}
+        if not isinstance(terms, dict):
+            raise ValueError("Vassal terms must be a dictionary")
+        normalized = {
+            "tribute_rate": 0.1,
+            "military_obligation": 0,
+            "autonomy": 0.5,
+            "allow_exit": False,
+            **deepcopy(terms),
+        }
+        tribute = normalized["tribute_rate"]
+        autonomy = normalized["autonomy"]
+        obligation = normalized["military_obligation"]
+        if (
+            not isinstance(tribute, (int, float))
+            or isinstance(tribute, bool)
+            or not 0 <= float(tribute) <= 1
+        ):
+            raise ValueError("Vassal tribute_rate must be between 0 and 1")
+        if (
+            not isinstance(autonomy, (int, float))
+            or isinstance(autonomy, bool)
+            or not 0 <= float(autonomy) <= 1
+        ):
+            raise ValueError("Vassal autonomy must be between 0 and 1")
+        if (
+            not isinstance(obligation, int)
+            or isinstance(obligation, bool)
+            or obligation < 0
+        ):
+            raise ValueError("Vassal military_obligation must be non-negative")
+        if not isinstance(normalized["allow_exit"], bool):
+            raise ValueError("Vassal allow_exit must be boolean")
+        return normalized
+
+    def offer_vassal_contract(
+        self,
+        vassal_type: str,
+        vassal_id: str,
+        terms: dict[str, Any] | None = None,
+        duration_years: int | None = None,
+    ) -> VassalContract:
+        if vassal_type not in VASSAL_TYPES:
+            raise ValueError(f"Unknown vassal type: {vassal_type}")
+        _, leader_id = self._vassal_entity(vassal_type, vassal_id)
+        leader = self.characters.get(leader_id)
+        if leader is None or not leader.is_active(self.year):
+            raise ValueError("Vassal leader must be active")
+        master = self.characters.get(self.sect.master_id)
+        if master is None or not master.is_active(self.year):
+            raise ValueError("Sect master must be active")
+        if duration_years is not None and (
+            not isinstance(duration_years, int)
+            or isinstance(duration_years, bool)
+            or duration_years <= 0
+        ):
+            raise ValueError("Vassal duration must be a positive integer")
+        for contract in self.vassal_contracts.values():
+            if (
+                contract.vassal_type == vassal_type
+                and contract.vassal_id == vassal_id
+                and contract.status in {"offered", "active"}
+            ):
+                raise ValueError("Vassal contract already exists")
+        contract = VassalContract(
+            id=f"vassal_{len(self.vassal_contracts)}",
+            patron_id=self.sect.id,
+            vassal_type=vassal_type,
+            vassal_id=vassal_id,
+            terms=self._normalize_vassal_terms(terms),
+            start_year=self.year,
+            duration_years=duration_years,
+        )
+        self.vassal_contracts[contract.id] = contract
+        self.record_history(
+            "vassal_offered",
+            self.sect.master_id,
+            f"Offered vassal contract to {vassal_type}:{vassal_id}",
+        )
+        return contract
+
+    def respond_vassal_contract(
+        self, contract_id: str, character_id: str, decision: str
+    ) -> dict[str, Any]:
+        contract = self.vassal_contracts.get(contract_id)
+        if contract is None:
+            raise KeyError(contract_id)
+        if contract.status != "offered":
+            raise ValueError("Vassal contract is not pending")
+        _, leader_id = self._vassal_entity(contract.vassal_type, contract.vassal_id)
+        if character_id != leader_id:
+            raise ValueError("Only the vassal leader can respond")
+        leader = self.characters.get(character_id)
+        if leader is None or not leader.is_active(self.year):
+            raise ValueError("Vassal leader must be active")
+        if decision not in {"accept", "decline"}:
+            raise ValueError("Decision must be accept or decline")
+        terms = contract.terms
+        score = (
+            60
+            + (1 - float(terms["tribute_rate"])) * 20
+            + float(terms["autonomy"]) * 20
+            - terms["military_obligation"] / 5
+            + (leader.satisfaction - 50) / 5
+        )
+        accepted = decision == "accept" and score >= 50
+        contract.status = "active" if accepted else "rejected"
+        self.record_history(
+            f"vassal_{contract.status}",
+            character_id,
+            f"{leader.name} {contract.status} vassal contract",
+        )
+        return {
+            "contract_id": contract_id,
+            "status": contract.status,
+            "score": round(score, 1),
+        }
+
+    def _vassal_power(self, contract: VassalContract) -> float:
+        if contract.status != "active":
+            return 0.0
+        if contract.vassal_type == "faction":
+            faction = self.factions.get(contract.vassal_id)
+            if faction is None:
+                return 0.0
+            return float(faction.military + faction.territory_defense // 2)
+        _, leader_id = self._vassal_entity(contract.vassal_type, contract.vassal_id)
+        leader = self.characters.get(leader_id)
+        if leader is None or not leader.is_active(self.year):
+            return 0.0
+        leader_power = max(0, leader.power.get("military", 0)) // 2
+        army_power = sum(
+            self.army_power(army.id)
+            for army in self.armies.values()
+            if army.status == "active"
+            and army.owner_type == contract.vassal_type
+            and army.owner_id == contract.vassal_id
+        )
+        return float(leader_power + army_power)
+
+    def vassal_military(self, patron_id: str | None = None) -> float:
+        patron_id = patron_id or self.sect.id
+        return round(
+            sum(
+                self._vassal_power(contract)
+                for contract in self.vassal_contracts.values()
+                if contract.patron_id == patron_id and contract.status == "active"
+            ),
+            1,
+        )
+
+    def _vassal_balance(self, contract: VassalContract) -> int:
+        if contract.vassal_type == "faction":
+            faction = self.factions.get(contract.vassal_id)
+            if faction is None:
+                raise KeyError(contract.vassal_id)
+            return faction.treasury
+        if contract.vassal_type == "character":
+            character = self.characters.get(contract.vassal_id)
+            if character is None:
+                raise KeyError(contract.vassal_id)
+            return character.inventory.get("linh_thach", 0)
+        owner = self._army_owner(contract.vassal_type, contract.vassal_id)
+        return owner.treasury
+
+    def _spend_vassal(
+        self, contract: VassalContract, amount: int, description: str
+    ) -> None:
+        if amount <= 0:
+            return
+        if self._vassal_balance(contract) < amount:
+            raise ValueError("Insufficient vassal treasury")
+        if contract.vassal_type in {"branch", "clan"}:
+            self._change_owner_treasury(
+                contract.vassal_type,
+                contract.vassal_id,
+                -amount,
+                description,
+                self.sect.master_id,
+            )
+        elif contract.vassal_type == "character":
+            character = self.characters[contract.vassal_id]
+            character.inventory["linh_thach"] -= amount
+        else:
+            self.factions[contract.vassal_id].treasury -= amount
+
+    def update_vassals(self) -> dict[str, dict[str, Any]]:
+        report: dict[str, dict[str, Any]] = {}
+        for contract_id in sorted(self.vassal_contracts):
+            contract = self.vassal_contracts[contract_id]
+            if contract.status == "suspended":
+                _, suspended_leader_id = self._vassal_entity(
+                    contract.vassal_type, contract.vassal_id
+                )
+                suspended_leader = self.characters.get(suspended_leader_id)
+                if suspended_leader is None or not suspended_leader.is_active(self.year):
+                    report[contract_id] = {"status": contract.status}
+                    continue
+                contract.status = "active"
+                self.record_history(
+                    "vassal_resumed", self.sect.master_id, f"{contract_id} resumed"
+                )
+            if contract.status != "active":
+                continue
+            if (
+                contract.duration_years is not None
+                and self.year - contract.start_year >= contract.duration_years
+            ):
+                contract.status = "expired"
+                self.record_history(
+                    "vassal_expired", self.sect.master_id, f"{contract_id} expired"
+                )
+                report[contract_id] = {"status": contract.status}
+                continue
+            _, leader_id = self._vassal_entity(
+                contract.vassal_type, contract.vassal_id
+            )
+            leader = self.characters.get(leader_id)
+            if leader is None or not leader.is_active(self.year):
+                contract.status = "suspended"
+                self.record_history(
+                    "vassal_suspended", self.sect.master_id, f"{contract_id} suspended"
+                )
+                report[contract_id] = {"status": contract.status}
+                continue
+            tribute = int(
+                self._vassal_balance(contract)
+                * float(contract.terms["tribute_rate"])
+            )
+            if tribute:
+                self._spend_vassal(contract, tribute, f"Tribute from {contract_id}")
+                self.transact(tribute, f"Vassal tribute {contract_id}", leader_id)
+            required = contract.terms["military_obligation"]
+            actual = self._vassal_power(contract)
+            obligation_met = actual >= required
+            if not obligation_met:
+                leader.grievance = _clamp(leader.grievance + 5)
+                self.sect.stability = _clamp(self.sect.stability - 1)
+            if tribute or not obligation_met:
+                self.record_history(
+                    "vassal_updated",
+                    leader_id,
+                    f"{contract_id} tribute={tribute} obligation_met={obligation_met}",
+                )
+            report[contract_id] = {
+                "status": contract.status,
+                "tribute": tribute,
+                "military": round(actual, 1),
+                "obligation_met": obligation_met,
+            }
+        return report
+
+    def call_vassal_to_war(
+        self, contract_id: str, war_id: str, character_id: str
+    ) -> dict[str, Any]:
+        contract = self.vassal_contracts.get(contract_id)
+        war = self.wars.get(war_id)
+        if contract is None:
+            raise KeyError(contract_id)
+        if war is None:
+            raise KeyError(war_id)
+        if character_id != self.sect.master_id:
+            raise ValueError("Only the sect master can call vassals")
+        if contract.status != "active" or contract.patron_id != self.sect.id:
+            raise ValueError("Vassal contract is not active")
+        if war.status != "active" or war.attacker_id != self.sect.id:
+            raise ValueError("War is not active for this sect")
+        if contract_id in war.vassal_contract_ids:
+            raise ValueError("Vassal is already called to war")
+        war.vassal_contract_ids.append(contract_id)
+        self.record_history(
+            "vassal_called_to_war", character_id, f"{contract_id} called to {war.id}"
+        )
+        return {"war_id": war_id, "contract_id": contract_id}
+
+    def terminate_vassal_contract(
+        self, contract_id: str, character_id: str
+    ) -> dict[str, Any]:
+        contract = self.vassal_contracts.get(contract_id)
+        if contract is None:
+            raise KeyError(contract_id)
+        if contract.status not in {"offered", "active"}:
+            raise ValueError("Vassal contract cannot be terminated")
+        _, leader_id = self._vassal_entity(contract.vassal_type, contract.vassal_id)
+        if character_id not in {self.sect.master_id, leader_id}:
+            raise ValueError("Only patron or vassal leader can terminate")
+        if (
+            character_id == leader_id
+            and not contract.terms["allow_exit"]
+            and float(contract.terms["autonomy"]) < 0.7
+        ):
+            raise ValueError("Vassal contract does not allow exit")
+        contract.status = "terminated"
+        self.record_history(
+            "vassal_terminated", character_id, f"{contract_id} terminated"
+        )
+        return {"contract_id": contract_id, "status": contract.status}
+
+    def deterrence_score(
+        self, owner_type: str = "sect", owner_id: str | None = None
+    ) -> float:
+        owner_id = owner_id or self.sect.id
+        self._army_owner(owner_type, owner_id)
+        army_power = sum(
+            self.army_power(army.id)
+            for army in self.armies.values()
+            if army.status == "active"
+            and army.owner_type == owner_type
+            and army.owner_id == owner_id
+        )
+        if owner_type == "sect":
+            character_power = sum(
+                max(0, character.power.get("military", 0))
+                for character in self.characters.values()
+                if character.is_active(self.year)
+                and character.affiliation != "tan_tu"
+            )
+            return round(army_power + character_power + self.vassal_military(owner_id), 1)
+        leader_id = self._owner_leader_id(owner_type, owner_id)
+        leader = self.characters.get(leader_id)
+        leader_power = (
+            max(0, leader.power.get("military", 0))
+            if leader is not None and leader.is_active(self.year)
+            else 0
+        )
+        return round(army_power + leader_power, 1)
+
+    def deterrence_report(self) -> dict[str, Any]:
+        return {
+            "score": self.deterrence_score(),
+            "armies": {
+                army_id: self.army_power(army_id)
+                for army_id, army in self.armies.items()
+                if army.owner_type == "sect" and army.status == "active"
+            },
+            "vassal_military": self.vassal_military(),
+            "active_wars": sum(
+                1 for war in self.wars.values() if war.status == "active"
+            ),
+        }
+
     def _apply_attacker_losses(self, losses: int) -> None:
         military_characters = [
             character
@@ -2316,6 +3472,16 @@ class Simulation:
             if mercenary_id in self.characters
             and self.characters[mercenary_id].is_active(self.year)
         )
+        attacker_power += sum(
+            self.army_power(army_id)
+            for army_id in war.army_ids
+            if army_id in self.armies
+        )
+        attacker_power += sum(
+            self._vassal_power(self.vassal_contracts[contract_id])
+            for contract_id in war.vassal_contract_ids
+            if contract_id in self.vassal_contracts
+        )
         attacker_power = max(0, attacker_power - war.supply_shortage * 5)
         if pill_support:
             if support_branch_id is None:
@@ -2336,6 +3502,7 @@ class Simulation:
             war.defender_losses = max(1, defender_power // 10)
             faction.military = max(0, faction.military - war.defender_losses)
             war.loot = max(1, defender_power // 20)
+            self._apply_army_losses(war.army_ids, war.defender_losses)
             self.transact(war.loot, f"Loot from {faction.name}", self.sect.master_id)
             self.record_history(
                 "war_won",
@@ -2346,6 +3513,7 @@ class Simulation:
             war.status = "defender_won"
             war.attacker_losses = max(1, attacker_power // 10)
             self._apply_attacker_losses(war.attacker_losses)
+            self._apply_army_losses(war.army_ids, war.attacker_losses)
             war.defender_losses = max(1, attacker_power // 20)
             faction.military = max(0, faction.military - war.defender_losses)
             self.record_history(
@@ -2358,6 +3526,7 @@ class Simulation:
             war.attacker_losses = max(1, attacker_power // 20)
             war.defender_losses = max(1, defender_power // 20)
             self._apply_attacker_losses(war.attacker_losses)
+            self._apply_army_losses(war.army_ids, war.attacker_losses)
             faction.military = max(0, faction.military - war.defender_losses)
             self.record_history(
                 "war_stalemate",
@@ -2375,11 +3544,20 @@ class Simulation:
         }
 
     def _owner_inventory(self, owner_type: str, owner_id: str) -> dict[str, int]:
+        if owner_type == "sect":
+            if owner_id != self.sect.id:
+                raise KeyError(owner_id)
+            return self.sect.inventory
         if owner_type == "branch":
             branch = self.branches.get(owner_id)
             if branch is None:
                 raise KeyError(owner_id)
             return branch.inventory
+        if owner_type == "clan":
+            clan = self.clans.get(owner_id)
+            if clan is None:
+                raise KeyError(owner_id)
+            return clan.inventory
         if owner_type == "character":
             character = self.characters.get(owner_id)
             if character is None:
@@ -3338,6 +4516,8 @@ class Simulation:
         self.update_production()
         self.update_shipments()
         self.update_war_logistics()
+        self.update_armies()
+        self.update_vassals()
         self.collect_tribute()
         self.update_goals()
         self.update_orders()
@@ -3374,6 +4554,9 @@ class Simulation:
             "marriages": {
                 marriage_id: asdict(marriage)
                 for marriage_id, marriage in self.marriages.items()
+            },
+            "family_links": {
+                link_id: asdict(link) for link_id, link in self.family_links.items()
             },
             "tan_tu": {
                 group_id: asdict(group) for group_id, group in self.tan_tu.items()
@@ -3448,6 +4631,13 @@ class Simulation:
                 contract_id: asdict(contract)
                 for contract_id, contract in self.mercenary_contracts.items()
             },
+            "armies": {
+                army_id: asdict(army) for army_id, army in self.armies.items()
+            },
+            "vassal_contracts": {
+                contract_id: asdict(contract)
+                for contract_id, contract in self.vassal_contracts.items()
+            },
             "intelligence": deepcopy(self.intelligence),
             "random_state": self.random.getstate(),
         }
@@ -3476,6 +4666,10 @@ class Simulation:
         simulation.marriages = {
             marriage_id: Marriage(**raw)
             for marriage_id, raw in data.get("marriages", {}).items()
+        }
+        simulation.family_links = {
+            link_id: FamilyLink(**raw)
+            for link_id, raw in data.get("family_links", {}).items()
         }
         simulation.tan_tu = {
             group_id: TanTu(**raw)
@@ -3555,6 +4749,14 @@ class Simulation:
         simulation.mercenary_contracts = {
             contract_id: MercenaryContract(**raw)
             for contract_id, raw in data.get("mercenary_contracts", {}).items()
+        }
+        simulation.armies = {
+            army_id: Army(**raw)
+            for army_id, raw in data.get("armies", {}).items()
+        }
+        simulation.vassal_contracts = {
+            contract_id: VassalContract(**raw)
+            for contract_id, raw in data.get("vassal_contracts", {}).items()
         }
         simulation.intelligence = deepcopy(data.get("intelligence", {}))
         simulation.random.setstate(_tupleize(data["random_state"]))

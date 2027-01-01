@@ -12,6 +12,8 @@ Nguồn tham khảo:
 - [Nghich-Thien-Cai-Menh](https://github.com/manhvile/Nghich-Thien-Cai-Menh)
 - [Trang game](https://van-kiep-tu-tien.vuhaiquan2k1.workers.dev/)
 
+Đã đối chiếu thêm source ở commit pin trong [P0 evidence](../docs/P0_EVIDENCE.md): có candidate `run.npc`, `run.family.members`, `run.modData`, NPC `parents/generation` và character snapshot. Đây chỉ là bằng chứng source; full save thật, quyền ghi, migration, time skip và runtime compatibility vẫn chưa được xác minh.
+
 ## Cấu trúc mod
 
 ```text

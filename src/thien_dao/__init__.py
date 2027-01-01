@@ -1,4 +1,7 @@
 from .models import (
+    ARMY_OWNER_TYPES,
+    VASSAL_TYPES,
+    Army,
     Branch,
     Character,
     Clan,
@@ -18,6 +21,7 @@ from .models import (
     PersonalContract,
     PersonalLegacy,
     Favor,
+    FamilyLink,
     ReputationChange,
     SocialRole,
     Sect,
@@ -25,12 +29,16 @@ from .models import (
     TanTu,
     Territory,
     TradeRoute,
+    VassalContract,
     War,
     WorldEvent,
 )
 from .simulation import Simulation
 
 __all__ = [
+    "ARMY_OWNER_TYPES",
+    "VASSAL_TYPES",
+    "Army",
     "Branch",
     "Character",
     "Clan",
@@ -50,6 +58,7 @@ __all__ = [
     "PersonalContract",
     "PersonalLegacy",
     "Favor",
+    "FamilyLink",
     "ReputationChange",
     "SocialRole",
     "Sect",
@@ -57,6 +66,7 @@ __all__ = [
     "TanTu",
     "Territory",
     "TradeRoute",
+    "VassalContract",
     "War",
     "WorldEvent",
     "Simulation",
