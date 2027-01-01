@@ -9,6 +9,7 @@ from thien_dao.l1_social.contracts import ContractMixin
 from thien_dao.l1_social.ownership import OwnershipMixin
 from thien_dao.l1_social.reputation import ReputationMixin
 from thien_dao.l1_social.memory import MemoryMixin
+from thien_dao.l1_social.power import PowerMixin
 from thien_dao.l1_social.relationships import RelationshipMixin
 from thien_dao.l2_simulation import constants as simulation_constants
 from thien_dao.l2_simulation import models as simulation_models
@@ -113,9 +114,13 @@ class ArchitectureTest(unittest.TestCase):
             Simulation.record_world_event, ChronicleMixin.record_world_event
         )
 
+    def test_power_methods_are_exposed_through_l1_mixin(self) -> None:
+        self.assertTrue(issubclass(Simulation, PowerMixin))
+        self.assertIs(Simulation.influence, PowerMixin.influence)
+        self.assertIs(Simulation._score, PowerMixin._score)
+
     def test_politics_methods_are_exposed_through_l2_mixin(self) -> None:
         self.assertTrue(issubclass(Simulation, PoliticsMixin))
-        self.assertIs(Simulation.influence, PoliticsMixin.influence)
         self.assertIs(Simulation.update_politics, PoliticsMixin.update_politics)
         self.assertIs(Simulation.resolve_conflict, PoliticsMixin.resolve_conflict)
 

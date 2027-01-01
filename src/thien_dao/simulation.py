@@ -31,6 +31,7 @@ from .l1_social.authority import AuthorityMixin
 from .l1_social.ownership import OwnershipMixin
 from .l1_social.reputation import ReputationMixin
 from .l1_social.memory import MemoryMixin
+from .l1_social.power import PowerMixin
 from .l1_social.models import (
     Branch,
     Character,
@@ -87,7 +88,7 @@ def _tupleize(value: Any) -> Any:
     return value
 
 
-class Simulation(RelationshipMixin, ContractMixin, AuthorityMixin, OwnershipMixin, ReputationMixin, MemoryMixin, EconomyMixin, MilitaryMixin, DynastyMixin, SchedulerMixin, DiplomacyMixin, ChronicleMixin, PoliticsMixin, OrderMixin):
+class Simulation(RelationshipMixin, ContractMixin, AuthorityMixin, OwnershipMixin, ReputationMixin, MemoryMixin, EconomyMixin, MilitaryMixin, DynastyMixin, SchedulerMixin, DiplomacyMixin, ChronicleMixin, PoliticsMixin, OrderMixin, PowerMixin):
     def __init__(self, sect: Sect, seed: int = 1) -> None:
         self.sect = sect
         self.seed = seed
