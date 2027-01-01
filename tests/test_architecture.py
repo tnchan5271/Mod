@@ -17,6 +17,7 @@ from thien_dao.l2_simulation.diplomacy import DiplomacyMixin
 from thien_dao.l2_simulation.dynasty import DynastyMixin
 from thien_dao.l2_simulation.economy import EconomyMixin
 from thien_dao.l2_simulation.military import MilitaryMixin
+from thien_dao.l2_simulation.politics import PoliticsMixin
 from thien_dao.l2_simulation.scheduler import SchedulerMixin
 
 
@@ -110,6 +111,12 @@ class ArchitectureTest(unittest.TestCase):
         self.assertIs(
             Simulation.record_world_event, ChronicleMixin.record_world_event
         )
+
+    def test_politics_methods_are_exposed_through_l2_mixin(self) -> None:
+        self.assertTrue(issubclass(Simulation, PoliticsMixin))
+        self.assertIs(Simulation.influence, PoliticsMixin.influence)
+        self.assertIs(Simulation.update_politics, PoliticsMixin.update_politics)
+        self.assertIs(Simulation.resolve_conflict, PoliticsMixin.resolve_conflict)
 
     def test_constants_are_shared_without_copying(self) -> None:
         self.assertIs(

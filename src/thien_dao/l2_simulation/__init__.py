@@ -3,6 +3,7 @@ from .diplomacy import DiplomacyMixin
 from .dynasty import DynastyMixin
 from .economy import EconomyMixin
 from .military import MilitaryMixin
+from .politics import PoliticsMixin
 from .scheduler import SchedulerMixin
 from .models import (
     Army,
@@ -26,6 +27,7 @@ __all__ = [
     "MercenaryContract",
     "MilitaryMixin",
     "ProductionBatch",
+    "PoliticsMixin",
     "Shipment",
     "SchedulerMixin",
     "Territory",
