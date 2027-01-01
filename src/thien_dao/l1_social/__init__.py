@@ -1,3 +1,4 @@
+from .relationships import RelationshipMixin
 from .models import (
     Branch,
     Character,
@@ -42,6 +43,7 @@ __all__ = [
     "PersonalContract",
     "PersonalLegacy",
     "ReputationChange",
+    "RelationshipMixin",
     "Sect",
     "SocialRole",
     "TanTu",

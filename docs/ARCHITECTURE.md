@@ -2,7 +2,7 @@
 
 ## Trạng thái triển khai
 
-Phase foundation đã tách `kernel.constants`, `kernel.persistence`, các model xã hội vào `l1_social` và các model mô phỏng vào `l2_simulation`. `thien_dao.models` vẫn là façade tương thích để không phá import và snapshot hiện có. `Simulation` vẫn là orchestrator; việc tách service/engine sẽ được làm tiếp theo từng vertical slice.
+Phase foundation đã tách `kernel.constants`, `kernel.persistence`, các model xã hội vào `l1_social` và các model mô phỏng vào `l2_simulation`. Relationship, family tree và family law đã được extraction vào `RelationshipMixin`; `Simulation` kế thừa mixin này để giữ nguyên API. `thien_dao.models` vẫn là façade tương thích để không phá import và snapshot hiện có. Các service/engine còn lại sẽ được tách tiếp theo từng vertical slice.
 
 ## Ranh giới target
 

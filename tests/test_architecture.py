@@ -1,9 +1,10 @@
 import unittest
 
 import thien_dao.models as compatibility_models
-from thien_dao import l1_social, l2_simulation
+from thien_dao import Simulation, l1_social, l2_simulation
 from thien_dao.kernel import constants as kernel_constants
 from thien_dao.l1_social import models as social_models
+from thien_dao.l1_social.relationships import RelationshipMixin
 from thien_dao.l2_simulation import constants as simulation_constants
 from thien_dao.l2_simulation import models as simulation_models
 
@@ -18,6 +19,14 @@ class ArchitectureTest(unittest.TestCase):
     def test_layer_packages_export_the_same_models(self) -> None:
         self.assertIs(l1_social.Character, social_models.Character)
         self.assertIs(l2_simulation.War, simulation_models.War)
+
+    def test_relationship_methods_are_exposed_through_l1_mixin(self) -> None:
+        self.assertTrue(issubclass(Simulation, RelationshipMixin))
+        self.assertIs(Simulation.family_tree, RelationshipMixin.family_tree)
+        self.assertIs(
+            Simulation.register_clan_member,
+            RelationshipMixin.register_clan_member,
+        )
 
     def test_constants_are_shared_without_copying(self) -> None:
         self.assertIs(
