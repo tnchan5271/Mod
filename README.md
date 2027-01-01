@@ -1,2 +1,37 @@
-# Mod
-Mod 
+# Thiên Đạo — Immortal Dynasties
+
+Prototype cho một lớp mod chiến lược tu tiên trên Vạn Kiếp Tu Tiên: mô phỏng quyền lực, quan hệ, khế ước, kinh tế và truyền thừa thay vì chỉ quản lý tông môn.
+
+## Trạng thái hiện tại
+
+- GDD định hướng v0.1 và checklist technical spike đã có trong `docs/`.
+- Lõi vertical slice là mô phỏng Python độc lập với game, chưa kết nối API hoặc sửa save của Vạn Kiếp Tu Tiên.
+- Chưa có cơ chế nào được khẳng định là tương thích với game cho tới khi technical spike hoàn tất.
+
+## Chạy kiểm tra
+
+Yêu cầu Python 3.10 trở lên, không cần cài dependency.
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+PYTHONPATH=src python3 examples/vertical_slice.py
+```
+
+## Cấu trúc
+
+```text
+docs/GDD.md                 Thiết kế gameplay và dữ liệu đề xuất
+docs/TECHNICAL_SPIKE.md     Các giả định cần kiểm chứng với game
+src/thien_dao/models.py     Mô hình nhân vật, tổ chức, khế ước và kho
+src/thien_dao/simulation.py Vòng lặp mô phỏng, quyền lực và lịch sử
+tests/                      Kiểm tra vertical slice
+examples/vertical_slice.py  Kịch bản bế quan 50 năm
+```
+
+## Nguyên tắc thiết kế
+
+- Game gốc quản lý thực thể; Thiên Đạo quản lý quan hệ, quyền hạn và hoạt động phối hợp.
+- Chức vụ không đồng nghĩa với quyền lực thực tế.
+- Tông môn, gia tộc và đạo mạch là ba hệ thống giao thoa nhưng độc lập.
+- Không tạo vật phẩm từ hư không; mọi thay đổi tài sản đi qua nhật ký giao dịch.
+- Người chơi ra chính sách và ủy quyền, không phải thao tác từng NPC.

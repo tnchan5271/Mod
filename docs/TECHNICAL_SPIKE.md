@@ -1,0 +1,38 @@
+# Technical Spike — Vạn Kiếp Tu Tiên
+
+## Mục tiêu
+
+Xác minh những năng lực tối thiểu trước khi xây thêm module. Tất cả mục dưới đây đang ở trạng thái **chưa kiểm chứng**.
+
+| Câu hỏi | Bằng chứng cần có | Phương án nếu không hỗ trợ |
+|---|---|---|
+| NPC có định danh ổn định không? | ID không đổi qua reload và cập nhật | Tạo mapping ổn định do mod quản lý |
+| NPC ngoài phạm vi người chơi có được duy trì không? | Kiểm tra NPC không thuộc save slot chính | Giới hạn mô phỏng hoặc dùng đại diện tổng hợp |
+| NPC có bị xóa/tái tạo khi chuyển khu vực không? | So sánh trước/sau chuyển khu vực | Khôi phục từ snapshot mod |
+| Đọc/ghi NPC, kho và tài sản | Spike đọc/ghi một NPC và một vật phẩm | Dùng adapter riêng cho từng năng lực |
+| Yêu cầu NPC hành động | Quan sát hành động do mod kích hoạt | Dùng sự kiện/gameplay root thay thế |
+| Quản lý kho tổ chức | Kiểm tra không nhân bản vật phẩm | Chỉ ghi nhật ký, không tạo vật phẩm |
+| Quyền sở hữu và quan hệ tổ chức | Đọc/ghi quan hệ mà game gốc không dùng | Lưu trong dữ liệu mở rộng |
+| Bế quan và tua thời gian | Kiểm tra tick, offline và thời gian nhảy | Dùng event-driven simulation và time skip |
+| Tiếp tục sau tọa hóa/phi thăng | Kiểm tra kịch bản nhân vật chính kết thúc | Cho phép thế lực tiếp tục bằng thực thể đại diện |
+| Dữ liệu mở rộng qua cập nhật | Test migration với hai phiên bản save | Versioned schema và backup bắt buộc |
+
+## Spike tối thiểu
+
+1. Đọc một NPC và in định danh, cảnh giới, kho đồ.
+2. Tạo một giao dịch tài sản có hoàn tác và đối soát.
+3. Tạo một quan hệ tổ chức do mod quản lý.
+4. Chuyển khu vực rồi kiểm tra NPC còn tồn tại không.
+5. Mô phỏng nhảy 50 năm mà không tạo hàng triệu thao tác không cần thiết.
+6. Save, tải và kiểm tra không nhân bản vật phẩm.
+
+## Ranh giới prototype hiện tại
+
+Prototype Python chỉ chứng minh vòng lặp thiết kế. Nó không đọc, ghi hoặc sửa game/save thật và không tuyên bố tương thích với Vạn Kiếp Tu Tiên.
+
+## Definition of done cho spike
+
+- Mỗi câu hỏi có kết quả `hỗ trợ`, `hỗ trợ một phần`, `không hỗ trợ` hoặc `cần thử thêm`.
+- Có bằng chứng từ test hoặc log, không chỉ giả định.
+- Có phương án dự phòng cho năng lực không hỗ trợ.
+- GDD v1.0 chỉ được khóa sau khi các ranh giới kỹ thuật được ghi nhận.

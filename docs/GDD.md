@@ -1,0 +1,162 @@
+# Thiên Đạo — Immortal Dynasties
+
+## Game Design Document v0.1
+
+**Trạng thái:** định hướng cho vertical slice; chưa khóa khi chưa hoàn tất technical spike.
+
+> Tu vi quyết định ngươi có thể sống bao lâu. Quyền lực quyết định ngươi có thể thống trị bao xa. Truyền thừa quyết định những gì còn tồn tại sau khi ngươi rời đi.
+
+## 1. Tầm nhìn
+
+Thiên Đạo là một lớp mô phỏng chiến lược trên Vạn Kiếp Tu Tiên. Người chơi không chỉ phát triển một nhân vật mà xây dựng một thực thể có lịch sử, lợi ích, mâu thuẫn và khả năng tồn tại độc lập với người sáng lập.
+
+Mục tiêu không phải bê nguyên phong kiến phương Tây vào tu tiên. Một Hóa Thần sống hàng nghìn năm phải có cách hành xử khác một quốc vương phàm nhân.
+
+## 2. Tám trụ cột
+
+| Trụ cột | Hệ thống | Câu hỏi thiết kế |
+|---|---|---|
+| 01 | Nhân vật và quan hệ | NPC là một cá thể có lịch sử không? |
+| 02 | Quyền lực và chính trị | Ai thực sự kiểm soát thế lực? |
+| 03 | Gia tộc và truyền thừa | Cơ nghiệp có vượt qua nhiều thế hệ không? |
+| 04 | Lãnh thổ và tài nguyên | Nền tảng vật chất đến từ đâu? |
+| 05 | Kinh tế và sản xuất | Ai sở hữu và phân phối thứ được tạo ra? |
+| 06 | Quân sự và hậu cần | Thế lực bảo vệ và mở rộng bằng cách nào? |
+| 07 | Ngoại giao và trật tự | Quan hệ giữa các thế lực được duy trì ra sao? |
+| 08 | Thiên vận và lịch sử | Thế giới có tự vận hành không? |
+
+## 3. Quyền lực thực tế
+
+Chức vụ chỉ là một nguồn quyền lực. Mỗi NPC có thể sở hữu sáu nguồn:
+
+| Nguồn | Ý nghĩa |
+|---|---|
+| `cultivation` | Cảnh giới và chiến lực cá nhân |
+| `office` | Chức vụ và quyền hạn hợp pháp |
+| `wealth` | Tài sản, linh mạch và cơ sở sản xuất |
+| `military` | Quân đoàn, hộ vệ và chiến tu |
+| `relationships` | Đệ tử, thân tộc, bằng hữu và đồng minh |
+| `doctrine` | Công pháp, truyền thừa và uy vọng chính danh |
+
+Ảnh hưởng được tính theo từng vấn đề, không dùng một chỉ số trung thành duy nhất.
+
+```text
+score(c, issue) = Σ power[c][source] × issue_weight[issue][source]
+influence(c, issue) = score(c, issue) / Σ score(active characters, issue) × 100
+```
+
+Ví dụ trọng số đề xuất:
+
+| Vấn đề | Trọng số nổi bật |
+|---|---|
+| Lãnh đạo tông môn | Cảnh giới, chức quyền, đạo thống |
+| Phân phối tài nguyên | Chức quyền, tài quyền, đạo thống |
+| Chiến tranh | Binh quyền, cảnh giới |
+| Sản xuất | Tài quyền, chức quyền |
+
+## 4. Tông môn, gia tộc và đạo mạch
+
+Ba hệ thống tồn tại song song và có thể giao thoa.
+
+- **Tông môn:** sư đồ, môn quy, công pháp, chức vụ, cống hiến và phân phối tài nguyên.
+- **Gia tộc:** huyết thống, hôn nhân, huyết mạch, tổ sản, gia pháp và thừa kế.
+- **Đạo mạch:** huyết thống đạo pháp hình thành qua sư thừa và chân truyền.
+
+Một NPC có thể thuộc nhiều tổ chức. Khi tông môn khai chiến với gia tộc của NPC, quyết định phải xuất phát từ quan hệ, tính cách và lợi ích chứ không có một nút trung thành duy nhất.
+
+## 5. Nhân vật và ký ức
+
+Mỗi NPC có năm tầng:
+
+1. Bản chất: tính cách, thiên phú, đạo tâm.
+2. Năng lực: tu vi, quản trị, nghề nghiệp, mưu lược.
+3. Quan hệ: gia đình, sư đồ, bằng hữu, kẻ thù.
+4. Lợi ích: tài sản, quyền lực và tài nguyên tu luyện.
+5. Mục tiêu: tham vọng ngắn hạn và dài hạn.
+
+Trung thành được tách thành ít nhất `sect`, `master` và `clan`. Ký ức quan trọng lưu năm, loại sự kiện, nội dung và trọng số. Các tương tác nhỏ được tổng hợp để tránh save phình quá lớn.
+
+## 6. Khế ước và quyền sở hữu
+
+Phân đà, phân tộc, chư hầu và thế lực phụ thuộc dùng một mô hình khế ước chung.
+
+Khế ước có thể quy định cống nạp, nghĩa vụ quân sự, nghĩa vụ sản xuất, quyền bổ nhiệm, tuyển đệ tử, ngoại giao, khai thác, lập phân đà con và bảo hộ.
+
+Quyền sở hữu, quyền sử dụng và quyền quản lý là ba khái niệm riêng. Một trưởng lão có thể quản lý kho linh thạch mà không sở hữu số linh thạch đó.
+
+## 7. Môn quy và thể chế
+
+Thể chế được tổ hợp từ luật kế nhiệm, tài sản, phân phối, quân sự và truyền thừa. Thay đổi luật là hành động chính trị: nhóm đang hưởng lợi có thể phản đối hoặc liên kết chống lại người chơi.
+
+## 8. Bế quan và nhiếp chính
+
+Trước khi bế quan, người chơi có thể chỉ định:
+
+- quyền chưởng môn tạm thời;
+- quyền điều động quân đoàn;
+- ngân sách được phép sử dụng;
+- quyền bổ nhiệm trưởng lão;
+- điều kiện đánh thức lão tổ;
+- người quản lý tài sản cá nhân.
+
+Trong thời gian bế quan, thế lực vẫn sản xuất, tuyển đệ tử, thay đổi phe phái và phát sinh xung đột. Người nhiếp chính có thể tích lũy quyền lực. Khi xuất quan, người chơi có thể thu hồi quyền, truyền vị, lui về thái thượng trưởng lão hoặc chia cắt một phần cơ nghiệp.
+
+## 9. Kế nhiệm và chính danh
+
+Kế nhiệm tách thành chính quyền, đạo thống, tài sản, quân quyền, huyết mạch, quan hệ phụ thuộc và sư môn.
+
+Chính danh có thể đến từ di chiếu, huyết thống, sư thừa, cảnh giới, công lao, trưởng lão, tín vật hoặc thế lực phụ thuộc. Người mạnh nhất chưa chắc có chính danh cao nhất.
+
+## 10. Kinh tế và sản xuất
+
+Một lệnh sản xuất đi qua nhu cầu, tồn kho, bí phương, nguyên liệu, ngân sách, vận chuyển, sản xuất, hao hụt và nhập kho. Nếu một mắt xích gián đoạn, chuỗi cung ứng cũng gián đoạn.
+
+Các khủng hoảng mục tiêu: thiếu linh dược, đứt vận chuyển, độc quyền sản xuất, tích trữ, dùng công quỹ cho gia tộc, linh mạch suy kiệt và chi phí quân sự vượt ngân sách.
+
+## 11. Chiến tranh, tình báo và AI
+
+Sức mạnh quân sự chia thành chiến lược, chiến dịch, chiến thuật và hậu cần. Đại năng có thể từ chối xuất chiến vì bế quan, thọ nguyên, thương thế hoặc bất đồng chính trị.
+
+Thông tin công khai và bí mật phải tách biệt. NPC không mặc nhiên bị người chơi nhìn thấy toàn bộ chỉ số.
+
+AI quản trị theo bốn cấp: người chơi đặt chiến lược, hội đồng trưởng lão làm chính sách chuyên ngành, đường chủ và đà chủ điều hành đơn vị, NPC lo công việc và đời sống cá nhân.
+
+## 12. Vertical slice — The First Hundred Years
+
+| Hạng mục | Phạm vi |
+|---|---:|
+| Tông môn | 1 |
+| Gia tộc nội bộ | 3 |
+| Phân đà | 3 |
+| Trưởng lão | 5 |
+| NPC | 100–300 |
+| Chuỗi sản xuất prototype | 1 |
+| Hội đồng/phe phái | 2–3 |
+| Thời gian | 50–100 năm |
+
+Kịch bản: người chơi bổ nhiệm nhân sự, thiết lập chính sách rồi bế quan 50 năm. Khi xuất quan, kết quả phụ thuộc vào nhân sự, chính sách và biến cố thực sự xảy ra.
+
+Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
+
+## 13. Lộ trình
+
+```text
+P0 Technical spike
+P1 The First Hundred Years
+P2 Foundation of Power
+P3 Immortal Industry + Mountains and Rivers
+P4 Age of Conquest
+P5 Immortal Dynasties
+P6 Living World
+P7 Mandate of Heaven
+```
+
+## 14. Rủi ro lớn
+
+| Rủi ro | Hướng xử lý |
+|---|---|
+| API game không đủ | Kiểm chứng đọc/ghi trước khi khóa thiết kế |
+| Hỏng save hoặc nhân bản tài sản | Giao dịch có kiểm tra, đối soát và migration |
+| Quá tải NPC | Phân cấp mô phỏng và lập lịch theo sự kiện |
+| Người chơi phải quản lý quá nhiều | Ủy quyền, chính sách và tự động hóa |
+| Nhiều hệ thống không liên kết | Phát triển theo vertical slice hoàn chỉnh |
