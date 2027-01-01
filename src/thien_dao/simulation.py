@@ -279,15 +279,64 @@ class Simulation:
             )
         return result
 
+    def register_disciple(self, master_id: str, disciple_id: str) -> dict[str, Any]:
+        master = self.characters.get(master_id)
+        if master is None:
+            raise KeyError(master_id)
+        disciple = self.characters.get(disciple_id)
+        if disciple is None:
+            raise KeyError(disciple_id)
+        if master_id == disciple_id:
+            raise ValueError("Master cannot be disciple of themselves")
+        if not master.alive or not master.is_active(self.year):
+            raise ValueError("Master is not active")
+        if not disciple.alive:
+            raise ValueError("Disciple is dead")
+        if disciple.master_id is not None and disciple.master_id != master_id:
+            raise ValueError("Disciple already has a different master")
+        if master.lineage_id is None:
+            master.lineage_id = master.id
+        disciple.master_id = master_id
+        disciple.lineage_id = master.lineage_id
+        self.record_history(
+            "disciple_registered",
+            master_id,
+            f"{disciple.name} joined lineage of {master.name}",
+        )
+        return {
+            "master_id": master_id,
+            "disciple_id": disciple_id,
+            "lineage_id": disciple.lineage_id,
+        }
+
+    def lineage_members(self, lineage_id: str) -> list[str]:
+        return sorted(
+            character.id
+            for character in self.characters.values()
+            if character.lineage_id == lineage_id and character.alive
+        )
+
+    def lineage_influence(self, lineage_id: str, issue: str) -> float:
+        members = set(self.lineage_members(lineage_id))
+        influence = self.influence(issue)
+        return round(
+            sum(influence.get(member_id, 0.0) for member_id in members), 2
+        )
+
     def legitimacy_score(self, character_id: str) -> float:
         character = self.characters.get(character_id)
         if character is None:
             raise KeyError(character_id)
         total_weight = sum(LEGITIMACY_WEIGHTS.values())
-        return sum(
+        score = sum(
             character.legitimacy.get(source, 0) * weight
             for source, weight in LEGITIMACY_WEIGHTS.items()
         ) / total_weight
+        if character.master_id and character.lineage_id:
+            master = self.characters.get(character.master_id)
+            if master is not None and master.lineage_id == character.lineage_id:
+                score += 10
+        return min(100, score)
 
     def assign_inheritance(self, heirs: dict[str, str]) -> dict[str, str]:
         if not heirs:
@@ -910,6 +959,24 @@ class Simulation:
                 - pressure // 10
                 + (character.loyalty.get("sect", 50) - 50) // 10
             )
+            if (
+                character.lineage_id is not None
+                and character.faction_id is None
+                and character.grievance >= 50
+                and sum(
+                    1
+                    for member in self.characters.values()
+                    if member.lineage_id == character.lineage_id
+                    and member.is_active(self.year)
+                )
+                >= 2
+            ):
+                character.faction_id = character.lineage_id
+                self.record_history(
+                    "lineage_activated",
+                    character.id,
+                    f"{character.name} activated lineage {character.lineage_id}",
+                )
             if (
                 character.grievance < 70
                 or character.ambition < 60

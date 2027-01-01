@@ -143,6 +143,7 @@ class Character:
     clan_id: str | None = None
     branch_id: str | None = None
     master_id: str | None = None
+    lineage_id: str | None = None
     faction_id: str | None = None
     alive: bool = True
     secluded_until: int | None = None

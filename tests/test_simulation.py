@@ -645,6 +645,53 @@ class SimulationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             simulation.sign_peace(war["war_id"])
 
+    def test_register_disciple_builds_lineage(self) -> None:
+        simulation = self.make_simulation()
+        result = simulation.register_disciple("player", "ly")
+        self.assertEqual(result["lineage_id"], "player")
+        self.assertEqual(simulation.characters["player"].lineage_id, "player")
+        self.assertEqual(simulation.characters["ly"].master_id, "player")
+        self.assertEqual(simulation.characters["ly"].lineage_id, "player")
+        self.assertEqual(simulation.lineage_members("player"), ["ly", "player"])
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("disciple_registered", kinds)
+        with self.assertRaises(ValueError):
+            simulation.register_disciple("tran", "ly")
+        with self.assertRaises(ValueError):
+            simulation.register_disciple("player", "player")
+
+    def test_lineage_influence_and_activation(self) -> None:
+        simulation = self.make_simulation()
+        simulation.register_disciple("player", "ly")
+        simulation.register_disciple("player", "tran")
+        ly = simulation.characters["ly"]
+        ly.grievance = 40
+        ly.ambition = 0
+        simulation.update_politics()
+        self.assertEqual(ly.faction_id, "player")
+        self.assertGreater(
+            simulation.lineage_influence("player", "sect_leadership"), 0
+        )
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("lineage_activated", kinds)
+
+    def test_lineage_bonus_in_legitimacy(self) -> None:
+        simulation = self.make_simulation()
+        ly = simulation.characters["ly"]
+        ly.legitimacy = {
+            "di_chieu": 50,
+            "huyet_thong": 50,
+            "su_thua": 50,
+            "canh_gioi": 50,
+            "cong_lao": 50,
+            "truong_lao": 50,
+            "tin_vat": 50,
+            "chu_ha": 50,
+        }
+        self.assertEqual(simulation.legitimacy_score("ly"), 50)
+        simulation.register_disciple("player", "ly")
+        self.assertEqual(simulation.legitimacy_score("ly"), 60)
+
     def test_seclusion_installs_regent_and_ends_automatically(self) -> None:
         simulation = self.make_simulation()
         simulation.seclude("player", 5)
@@ -682,6 +729,7 @@ class SimulationTest(unittest.TestCase):
         simulation.sign_peace(war["war_id"])
         simulation.characters["ly"].secrets = {"real_power": 500}
         simulation.issue_order("player", "tran", "gather_intelligence", "ly", required=5)
+        simulation.register_disciple("player", "ly")
         simulation.seclude("player", 3)
         simulation.run_years(2)
         with tempfile.TemporaryDirectory() as directory:
