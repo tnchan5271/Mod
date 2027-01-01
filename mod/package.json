@@ -5,6 +5,6 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check": "node --check main.js && node --check src/core/version.js && node --check src/core/game.js && node --check src/core/spike.js"
+    "check": "node --check main.js && node --check src/core/version.js && node --check src/core/game.js && node --check src/core/inspect.js && node --check src/core/spike.js"
   }
 }

@@ -18,16 +18,19 @@ Nguồn tham khảo:
 mod.yaml          Khai báo id, api_version, game_version và script
 main.js           Đăng ký mod vào window.tuTienMods với boot/ready
 src/core/game.js  Adapter đọc run, nhân vật, kho, NPC, log và toast
+src/core/inspect.js Read-only identity, NPC collection và time-field report
 src/core/spike.js Spike read-only/draft và action thien_dao:spike
 test/             Test Node dùng mock game, không cần dependency
 ```
 
 ## Phạm vi spike hiện tại
 
-- Đọc `run.nhanVat` và `tuiDo` nếu có.
+- Đọc `run.nhanVat` và `tuiDo` nếu có; không tự tạo `tuiDo` khi đọc.
+- Ghi nhận candidate identity (`id`, `nhanVatId`, `npcId`), đếm các collection `npc`, `npcList`, `nhanVatKhac` và phát hiện candidate time fields.
 - Tạo bản draft của kho, kiểm tra draft thay đổi nhưng state thật không đổi.
 - Đăng ký action `thien_dao:spike` và log report.
-- Chưa ghi save thật, chưa xác nhận danh sách NPC ngoài phạm vi người chơi, chưa kiểm tra migration và tua 50 năm trên game thật.
+- Kết quả inspection hiện chỉ là bằng chứng mock; chưa xác nhận ID ổn định qua reload, NPC ngoài phạm vi người chơi, migration hoặc tua 50 năm trên game thật.
+- Chưa ghi save thật.
 
 ## Chạy kiểm tra
 

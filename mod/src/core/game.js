@@ -12,10 +12,7 @@ export function getCharacter(tuTien) {
 }
 
 export function getInventory(character) {
-  if (!character) return {};
-  if (!character.tuiDo || typeof character.tuiDo !== 'object') {
-    character.tuiDo = {};
-  }
+  if (!character || !character.tuiDo || typeof character.tuiDo !== 'object') return {};
   return character.tuiDo;
 }
 

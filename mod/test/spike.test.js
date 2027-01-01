@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runTechnicalSpike, bootSpike, readySpike } from '../src/core/spike.js';
+import { inspectRun } from '../src/core/inspect.js';
 import { getInventory } from '../src/core/game.js';
 
 function makeGame() {
   const character = { id: 'npc1', ten: 'NPC 1', tuiDo: { linhThach: 100 } };
+  const run = { nhanVat: character };
   const tuTien = {
     gameVersion: '0.3.6',
     state() {
-      return { run: { nhanVat: character } };
+      return { run };
     },
   };
   const mod = {
@@ -27,7 +29,7 @@ function makeGame() {
       this.actions[name] = handler;
     },
   };
-  return { tuTien, mod, character };
+  return { tuTien, mod, character, run };
 }
 
 test('spike reads inventory and keeps live state unchanged', () => {
@@ -35,11 +37,39 @@ test('spike reads inventory and keeps live state unchanged', () => {
   const before = JSON.stringify(character.tuiDo);
   const report = runTechnicalSpike(tuTien, mod);
   assert.equal(report.ok, true);
+  assert.equal(report.read_only, true);
   assert.equal(report.npc_id, 'npc1');
   assert.equal(report.draft_transaction, true);
   assert.equal(report.original_unchanged, true);
+  assert.equal(report.npc_count, 0);
   assert.equal(JSON.stringify(character.tuiDo), before);
   assert.equal(getInventory(character).linhThach, 100);
+});
+
+test('inventory read does not create missing inventory', () => {
+  const character = { id: 'npc1' };
+  assert.deepEqual(getInventory(character), {});
+  assert.equal(Object.hasOwn(character, 'tuiDo'), false);
+});
+
+test('inspection reports identities, collections and candidate time fields without mutation', () => {
+  const { tuTien, run } = makeGame();
+  run.npcList = [
+    { id: 'npc2', ten: 'NPC 2' },
+    { ten: 'NPC không id' },
+  ];
+  run.nhanVatKhac = { npc3: { nhanVatId: 'npc3', ten: 'NPC 3' } };
+  run.gameTime = 12;
+  run.name = 'NPC 1';
+  const before = JSON.stringify(run);
+  const report = inspectRun(tuTien);
+  assert.equal(report.ok, true);
+  assert.equal(report.read_only, true);
+  assert.equal(report.player.id, 'npc1');
+  assert.equal(report.npc_count, 3);
+  assert.equal(report.npc_missing_id, 1);
+  assert.deepEqual(report.candidate_time_fields, ['gameTime']);
+  assert.equal(JSON.stringify(run), before);
 });
 
 test('spike reports missing run', () => {
