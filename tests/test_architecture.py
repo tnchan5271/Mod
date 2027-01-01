@@ -12,6 +12,7 @@ from thien_dao.l1_social.memory import MemoryMixin
 from thien_dao.l1_social.relationships import RelationshipMixin
 from thien_dao.l2_simulation import constants as simulation_constants
 from thien_dao.l2_simulation import models as simulation_models
+from thien_dao.l2_simulation.diplomacy import DiplomacyMixin
 from thien_dao.l2_simulation.dynasty import DynastyMixin
 from thien_dao.l2_simulation.economy import EconomyMixin
 from thien_dao.l2_simulation.military import MilitaryMixin
@@ -94,6 +95,12 @@ class ArchitectureTest(unittest.TestCase):
         self.assertIs(Simulation.advance_year, SchedulerMixin.advance_year)
         self.assertIs(Simulation.run_years, SchedulerMixin.run_years)
         self.assertIs(Simulation.update_lifecycle, SchedulerMixin.update_lifecycle)
+
+    def test_diplomacy_methods_are_exposed_through_l2_mixin(self) -> None:
+        self.assertTrue(issubclass(Simulation, DiplomacyMixin))
+        self.assertIs(Simulation.send_gift, DiplomacyMixin.send_gift)
+        self.assertIs(Simulation.sign_peace, DiplomacyMixin.sign_peace)
+        self.assertIs(Simulation.form_alliance, DiplomacyMixin.form_alliance)
 
     def test_constants_are_shared_without_copying(self) -> None:
         self.assertIs(
