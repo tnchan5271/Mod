@@ -1760,6 +1760,68 @@ class SimulationTest(unittest.TestCase):
         resumed = simulation.update_vassals()
         self.assertEqual(resumed[contract.id]["status"], "active")
 
+    def test_party_ids_are_not_reused_after_disband(self) -> None:
+        simulation = self.make_simulation()
+        first = simulation.create_party("player", "first")
+        second = simulation.create_party("ly", "second")
+        simulation.leave_party(first.id, "player")
+        third = simulation.create_party("tran", "third")
+        self.assertEqual(first.id, "party_0")
+        self.assertEqual(second.id, "party_1")
+        self.assertEqual(third.id, "party_2")
+        self.assertEqual(simulation.party_members(second.id), ["ly"])
+        self.assertEqual(simulation.party_members(third.id), ["tran"])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "party_save.json"
+            simulation.save(path)
+            loaded = Simulation.load(path)
+        self.assertEqual(loaded.party_sequence, simulation.party_sequence)
+        fourth = loaded.create_party("vuong", "fourth")
+        self.assertEqual(fourth.id, "party_3")
+
+    def test_order_requires_authorized_issuer(self) -> None:
+        simulation = self.make_simulation()
+        tán_tu = self.add_tan_tu(simulation, "nguyen")
+        with self.assertRaises(ValueError):
+            simulation.issue_order(tán_tu.id, "tran", "train_troops", "militia")
+        with self.assertRaises(ValueError):
+            simulation.issue_order("ly", "tran", "train_troops", "militia")
+        simulation.sect.delegations["war"] = "ly"
+        result = simulation.issue_order("ly", "tran", "train_troops", "militia")
+        self.assertIn(result["status"], {"active", "rejected"})
+
+    def test_war_excludes_independent_tan_tu_from_power_and_losses(self) -> None:
+        simulation = self.make_simulation()
+        for character in simulation.characters.values():
+            character.power["military"] = 0
+        player = simulation.characters["player"]
+        player.power["military"] = 100
+        tán_tu = self.add_tan_tu(simulation, "nguyen")
+        tán_tu.power["military"] = 1000
+        simulation.factions["enemy"] = Faction(
+            "enemy", "Enemy", military=100000, territory_defense=100000
+        )
+        war = simulation.declare_war("enemy")
+        result = simulation.fight_war(war["war_id"])
+        self.assertLess(result["attacker_power"], 121)
+        self.assertEqual(tán_tu.power["military"], 1000)
+        self.assertLess(player.power["military"], 100)
+
+    def test_mercenary_power_is_counted_once(self) -> None:
+        simulation = self.make_simulation()
+        for character in simulation.characters.values():
+            character.power["military"] = 0
+        mercenary = self.add_tan_tu(simulation, "nguyen")
+        mercenary.power["military"] = 80
+        simulation.factions["enemy"] = Faction(
+            "enemy", "Enemy", military=100000, territory_defense=100000
+        )
+        war_id = simulation.declare_war("enemy")["war_id"]
+        contract = simulation.hire_mercenary(war_id, mercenary.id, 1)
+        simulation.respond_mercenary_contract(contract.id, mercenary.id, "accept")
+        result = simulation.fight_war(war_id)
+        self.assertLess(result["attacker_power"], 80)
+
     def test_json_save_load_round_trip(self) -> None:
         simulation = self.make_simulation()
         simulation.add_goal("ly", "breakthrough", "next_realm", required=100)

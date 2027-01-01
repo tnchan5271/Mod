@@ -89,6 +89,7 @@ class Simulation:
         self.world_events: dict[str, WorldEvent] = {}
         self.legacies: dict[str, PersonalLegacy] = {}
         self.parties: dict[str, Party] = {}
+        self.party_sequence = 0
         self.party_invitations: dict[str, PartyInvitation] = {}
         self.party_tasks: dict[str, PartyTask] = {}
         self.elder_seats: dict[str, ElderSeat] = {}
@@ -1823,14 +1824,37 @@ class Simulation:
             sum(influence.get(member_id, 0.0) for member_id in members), 2
         )
 
+    def _party_id_ceiling(self) -> int:
+        references = list(self.parties)
+        references.extend(
+            invitation.party_id for invitation in self.party_invitations.values()
+        )
+        references.extend(task.party_id for task in self.party_tasks.values())
+        references.extend(
+            character.party_id
+            for character in self.characters.values()
+            if character.party_id is not None
+        )
+        numbers = []
+        for reference in references:
+            if not isinstance(reference, str) or not reference.startswith("party_"):
+                continue
+            suffix = reference.rsplit("_", 1)[-1]
+            if suffix.isdigit():
+                numbers.append(int(suffix))
+        return max(numbers, default=-1) + 1
+
     def create_party(self, leader_id: str, name: str) -> Party:
         leader = self._get_active_character(leader_id)
         if not isinstance(name, str) or not name:
             raise ValueError("Party name cannot be empty")
         if leader.party_id is not None:
             raise ValueError("Leader is already in a party")
+        self.party_sequence = max(self.party_sequence, self._party_id_ceiling())
+        party_id = f"party_{self.party_sequence}"
+        self.party_sequence += 1
         party = Party(
-            id=f"party_{len(self.parties)}",
+            id=party_id,
             name=name,
             leader_id=leader_id,
             member_ids=[leader_id],
@@ -2265,6 +2289,22 @@ class Simulation:
             raise ValueError("Cannot assign an order to yourself")
         if kind not in {"produce_pills", "train_troops", "gather_intelligence"}:
             raise ValueError(f"Unknown order kind: {kind}")
+        domain = {
+            "produce_pills": "production",
+            "train_troops": "war",
+            "gather_intelligence": "sect_leadership",
+        }[kind]
+        master = self.characters.get(self.sect.master_id)
+        is_regent = (
+            issuer_id == self.sect.regent_id
+            and master is not None
+            and not master.is_active(self.year)
+        )
+        has_delegation = self.sect.delegations.get(domain) == issuer_id
+        if issuer.affiliation == "tan_tu" or (
+            issuer_id != self.sect.master_id and not is_regent and not has_delegation
+        ):
+            raise ValueError("Issuer lacks authority for this order domain")
         if not target:
             raise ValueError("Order target cannot be empty")
         if not isinstance(required, int) or isinstance(required, bool) or required <= 0:
@@ -2283,11 +2323,6 @@ class Simulation:
             + (assignee.satisfaction - 50) // 5
             + assignee.ambition // 10
         )
-        domain = {
-            "produce_pills": "production",
-            "train_troops": "war",
-            "gather_intelligence": "sect_leadership",
-        }[kind]
         if self.sect.delegations.get(domain) == assignee_id:
             score += 10
         score = _clamp(score)
@@ -3400,7 +3435,8 @@ class Simulation:
                 max(0, character.power.get("military", 0))
                 for character in self.characters.values()
                 if character.is_active(self.year)
-                and character.affiliation != "tan_tu"
+                and character.affiliation == "sect"
+                and not self._is_vassal_character(character)
             )
             return round(army_power + character_power + self.vassal_military(owner_id), 1)
         leader_id = self._owner_leader_id(owner_type, owner_id)
@@ -3426,12 +3462,70 @@ class Simulation:
             ),
         }
 
-    def _apply_attacker_losses(self, losses: int) -> None:
+    def _is_vassal_character(self, character: Character) -> bool:
+        for contract in self.vassal_contracts.values():
+            if contract.status not in {"active", "suspended"}:
+                continue
+            if contract.vassal_type == "character":
+                if contract.vassal_id == character.id:
+                    return True
+            elif contract.vassal_type == "branch":
+                if character.branch_id == contract.vassal_id:
+                    return True
+            elif contract.vassal_type == "clan":
+                if character.clan_id == contract.vassal_id:
+                    return True
+            elif (
+                contract.vassal_type == "faction"
+                and character.faction_id == contract.vassal_id
+            ):
+                return True
+        return False
+
+    def _sect_war_characters(self) -> list[Character]:
+        return [
+            character
+            for character in self.characters.values()
+            if character.is_active(self.year)
+            and character.affiliation == "sect"
+            and not self._is_vassal_character(character)
+        ]
+
+    def _war_participant_ids(self, war: War) -> set[str]:
+        participant_ids = {
+            character.id for character in self._sect_war_characters()
+        }
+        for mercenary_id in war.mercenary_ids:
+            mercenary = self.characters.get(mercenary_id)
+            if mercenary is not None and mercenary.is_active(self.year):
+                participant_ids.add(mercenary.id)
+        for contract_id in war.vassal_contract_ids:
+            contract = self.vassal_contracts.get(contract_id)
+            if contract is None or contract.status != "active":
+                continue
+            try:
+                if contract.vassal_type == "character":
+                    leader_id = contract.vassal_id
+                else:
+                    _, leader_id = self._vassal_entity(
+                        contract.vassal_type, contract.vassal_id
+                    )
+            except (KeyError, ValueError):
+                continue
+            leader = self.characters.get(leader_id)
+            if leader is not None and leader.is_active(self.year):
+                participant_ids.add(leader.id)
+        return participant_ids
+
+    def _apply_attacker_losses(
+        self, losses: int, character_ids: set[str] | None = None
+    ) -> None:
         military_characters = [
             character
             for character in self.characters.values()
             if character.is_active(self.year)
             and character.power.get("military", 0) > 0
+            and (character_ids is None or character.id in character_ids)
         ]
         if not military_characters:
             return
@@ -3461,10 +3555,10 @@ class Simulation:
             or pill_support < 0
         ):
             raise ValueError("Pill support must be a non-negative integer")
+        participant_ids = self._war_participant_ids(war)
         attacker_power = sum(
             max(0, character.power.get("military", 0))
-            for character in self.characters.values()
-            if character.is_active(self.year)
+            for character in self._sect_war_characters()
         )
         attacker_power += sum(
             max(1, self.characters[mercenary_id].power.get("military", 0) // 2)
@@ -3512,7 +3606,7 @@ class Simulation:
         elif defender_power > attacker_power:
             war.status = "defender_won"
             war.attacker_losses = max(1, attacker_power // 10)
-            self._apply_attacker_losses(war.attacker_losses)
+            self._apply_attacker_losses(war.attacker_losses, participant_ids)
             self._apply_army_losses(war.army_ids, war.attacker_losses)
             war.defender_losses = max(1, attacker_power // 20)
             faction.military = max(0, faction.military - war.defender_losses)
@@ -3525,7 +3619,7 @@ class Simulation:
             war.status = "stalemate"
             war.attacker_losses = max(1, attacker_power // 20)
             war.defender_losses = max(1, defender_power // 20)
-            self._apply_attacker_losses(war.attacker_losses)
+            self._apply_attacker_losses(war.attacker_losses, participant_ids)
             self._apply_army_losses(war.army_ids, war.attacker_losses)
             faction.military = max(0, faction.military - war.defender_losses)
             self.record_history(
@@ -4601,6 +4695,7 @@ class Simulation:
             "parties": {
                 party_id: asdict(party) for party_id, party in self.parties.items()
             },
+            "party_sequence": self.party_sequence,
             "party_invitations": {
                 invitation_id: asdict(invitation)
                 for invitation_id, invitation in self.party_invitations.items()
@@ -4726,6 +4821,9 @@ class Simulation:
             task_id: PartyTask(**raw)
             for task_id, raw in data.get("party_tasks", {}).items()
         }
+        simulation.party_sequence = max(
+            data.get("party_sequence", 0), simulation._party_id_ceiling()
+        )
         simulation.elder_seats = {
             seat_id: ElderSeat(**raw)
             for seat_id, raw in data.get("elder_seats", {}).items()
