@@ -42,7 +42,7 @@ Các kết quả này chưa chứng minh định danh NPC ổn định qua reloa
 
 ## Ranh giới prototype hiện tại
 
-Prototype Python chỉ chứng minh vòng lặp thiết kế, gồm cả social role, personal contract, favor, world event, personal legacy, scoped reputation và titles. Nó không đọc, ghi hoặc sửa game/save thật và không tuyên bố tương thích với Vạn Kiếp Tu Tiên. Scaffold `mod/` hiện cũng chỉ được kiểm tra bằng Node mock; cần chạy trong game thật trước khi kết luận API hỗ trợ.
+Prototype Python chỉ chứng minh vòng lặp thiết kế, gồm cả social role, personal contract, favor, world event, personal legacy, scoped reputation, titles, parties và patron influence. Nó không đọc, ghi hoặc sửa game/save thật và không tuyên bố tương thích với Vạn Kiếp Tu Tiên. Scaffold `mod/` hiện cũng chỉ được kiểm tra bằng Node mock; cần chạy trong game thật trước khi kết luận API hỗ trợ.
 
 ## Definition of done cho spike
 

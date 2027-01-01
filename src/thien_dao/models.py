@@ -212,6 +212,37 @@ class PersonalLegacy:
 
 
 @dataclass
+class Party:
+    id: str
+    name: str
+    leader_id: str
+    member_ids: list[str] = field(default_factory=list)
+    created_year: int = 0
+
+
+@dataclass
+class PartyInvitation:
+    id: str
+    party_id: str
+    invitee_id: str
+    year: int
+    status: str = "pending"
+
+
+@dataclass
+class PartyTask:
+    id: str
+    party_id: str
+    kind: str
+    target: str
+    required: int = 100
+    progress: int = 0
+    status: str = "open"
+    accepted_by: list[str] = field(default_factory=list)
+    declined_by: list[str] = field(default_factory=list)
+
+
+@dataclass
 class Character:
     id: str
     name: str
@@ -238,6 +269,7 @@ class Character:
     faction_id: str | None = None
     affiliation: str = "sect"
     tan_tu_id: str | None = None
+    party_id: str | None = None
     alive: bool = True
     secluded_until: int | None = None
     memories: list[Memory] = field(default_factory=list)

@@ -191,11 +191,15 @@ class SimulationTest(unittest.TestCase):
             "reputation_changes",
             "world_events",
             "legacies",
+            "parties",
+            "party_invitations",
+            "party_tasks",
         ):
             legacy.pop(key, None)
         for raw in legacy["characters"].values():
             raw.pop("affiliation", None)
             raw.pop("tan_tu_id", None)
+            raw.pop("party_id", None)
             raw.pop("social_roles", None)
             raw.pop("reputation", None)
             raw.pop("titles", None)
@@ -203,6 +207,7 @@ class SimulationTest(unittest.TestCase):
         restored = Simulation.from_snapshot(legacy)
         self.assertEqual(restored.characters["player"].affiliation, "sect")
         self.assertEqual(restored.characters["player"].social_roles, [])
+        self.assertIsNone(restored.characters["player"].party_id)
         self.assertEqual(restored.characters["player"].reputation, {})
         self.assertEqual(restored.tan_tu, {})
 
@@ -360,6 +365,83 @@ class SimulationTest(unittest.TestCase):
         later = simulation.record_favor("ly", "nguyen", "on_rescue", 7)
         later_result = simulation.respond_favor(later.id, "nguyen", "accept")
         self.assertEqual(later_result["status"], "fulfilled")
+
+    def test_party_invitation_consent_leave_and_disband(self) -> None:
+        simulation = self.make_simulation()
+        leader = self.add_tan_tu(simulation, "nguyen")
+        member = self.add_tan_tu(simulation, "linh")
+        other = self.add_tan_tu(simulation, "other")
+        party = simulation.create_party("nguyen", "Blue Sword")
+        invitation = simulation.invite_to_party(party.id, "linh")
+        with self.assertRaises(ValueError):
+            simulation.respond_party_invitation(invitation.id, "other", "accept")
+        accepted = simulation.respond_party_invitation(
+            invitation.id, "linh", "accept"
+        )
+        self.assertEqual(accepted["status"], "accepted")
+        self.assertEqual(simulation.party_members(party.id), ["linh", "nguyen"])
+        left = simulation.leave_party(party.id, "nguyen")
+        self.assertFalse(left["disbanded"])
+        self.assertEqual(party.leader_id, "linh")
+        self.assertIsNone(leader.party_id)
+        disbanded = simulation.leave_party(party.id, "linh")
+        self.assertTrue(disbanded["disbanded"])
+        self.assertNotIn(party.id, simulation.parties)
+        second = simulation.create_party("nguyen", "Second Party")
+        second_invitation = simulation.invite_to_party(second.id, "other")
+        declined = simulation.respond_party_invitation(
+            second_invitation.id, "other", "decline"
+        )
+        self.assertEqual(declined["status"], "declined")
+        self.assertIsNone(other.party_id)
+        self.assertIsNone(member.party_id)
+
+    def test_party_task_requires_consent_and_completes(self) -> None:
+        simulation = self.make_simulation()
+        self.add_tan_tu(simulation, "nguyen")
+        self.add_tan_tu(simulation, "linh")
+        self.add_tan_tu(simulation, "other")
+        party = simulation.create_party("nguyen", "Blue Sword")
+        invitation = simulation.invite_to_party(party.id, "linh")
+        simulation.respond_party_invitation(invitation.id, "linh", "accept")
+        task = simulation.create_party_task(party.id, "hunt", "beast", required=1)
+        with self.assertRaises(ValueError):
+            simulation.respond_party_task(task.id, "other", "accept")
+        simulation.respond_party_task(task.id, "linh", "decline")
+        self.assertEqual(task.status, "open")
+        simulation.respond_party_task(task.id, "nguyen", "accept")
+        self.assertEqual(task.status, "active")
+        simulation.update_party_tasks()
+        self.assertEqual(task.status, "completed")
+        self.assertEqual(task.progress, 1)
+        second = simulation.create_party_task(party.id, "hunt", "beast", required=1)
+        simulation.respond_party_task(second.id, "nguyen", "decline")
+        simulation.respond_party_task(second.id, "linh", "decline")
+        self.assertEqual(second.status, "declined")
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "party_save.json"
+            simulation.save(path)
+            loaded = Simulation.load(path)
+        self.assertEqual(loaded.snapshot(), simulation.snapshot())
+
+    def test_patron_contracts_and_influence_expire(self) -> None:
+        simulation = self.make_simulation()
+        self.add_tan_tu(simulation, "nguyen")
+        contract = simulation.offer_personal_contract(
+            "ly", "nguyen", "khanh_khanh", 5
+        )
+        simulation.respond_personal_contract(contract.id, "nguyen", "accept")
+        contracts = simulation.patron_contracts("nguyen")
+        self.assertEqual(len(contracts), 1)
+        self.assertEqual(contracts[0]["patron_id"], "ly")
+        self.assertGreater(
+            simulation.patron_influence("nguyen", "sect_leadership"), 0
+        )
+        simulation.run_years(5)
+        self.assertEqual(simulation.patron_contracts("nguyen"), [])
+        self.assertEqual(
+            simulation.patron_influence("nguyen", "sect_leadership"), 0
+        )
 
     def test_influence_depends_on_issue(self) -> None:
         simulation = self.make_simulation()

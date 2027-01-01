@@ -112,6 +112,12 @@ Ngoài khế ước phân đà, `PersonalContract` cho phép một cá nhân nh�
 
 `record_achievement` tích lũy hành vi để hình thành danh hiệu như Thanh Y Kiếm Khách, Đan Đạo Tông Sư, Nhất Nặc Thiên Kim hoặc Huyết Thủ Lão Ma. `social_attitude` kết hợp uy tín, hung danh, nghĩa danh và danh hiệu theo phạm vi của người quan sát; kết quả này được dùng trong quyết định nhận `Favor`, nên danh vọng phải thay đổi hành vi NPC chứ không chỉ là chỉ số trang trí.
 
+### Đồng hành và bảo trợ
+
+`Party` là liên kết mềm giữa các cá nhân, không phải tông môn hay thuộc hạ. `PartyInvitation` yêu cầu người được mời chấp nhận hoặc từ chối; thành viên có thể rời đội, leader rời sẽ chuyển quyền hoặc giải tán khi không còn ai. `PartyTask` chỉ tiến triển với `accepted_by`; thành viên có quyền từ chối và không có loot nào được tạo từ hư không trong prototype này.
+
+Patron được tái sử dụng `PersonalContract`: `patron_contracts` liệt kê khế ước đang hoạt động của một cá nhân, còn `patron_influence` tính ảnh hưởng của các patron theo vấn đề. Khi khế ước hết hạn, vai trò và influence liên quan cũng hết hiệu lực.
+
 ## 7. Môn quy và thể chế
 
 Thể chế được tổ hợp từ luật kế nhiệm, tài sản, phân phối, quân sự và truyền thừa. Thay đổi luật là hành động chính trị: nhóm đang hưởng lợi có thể phản đối hoặc liên kết chống lại người chơi.
@@ -164,7 +170,7 @@ AI quản trị theo bốn cấp: người chơi đặt chiến lược, hội �
 
 Kịch bản: người chơi bổ nhiệm nhân sự, thiết lập chính sách rồi bế quan 50 năm. Khi xuất quan, kết quả phụ thuộc vào nhân sự, chính sách và biến cố thực sự xảy ra.
 
-Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách, biểu quyết hội đồng, đàm phán khế ước, phân quyền thừa kế, chính danh và kế nhiệm, mục tiêu cá nhân và ký ức NPC, xung đột tông môn–gia tộc, tán tu độc lập, social role đa vai trò, personal contract, favor, world event, personal legacy, scoped reputation, titles và social attitude, ủy quyền và nhiếp chính, hệ thống lệnh, lãnh địa và công trình, chiến tranh, tình báo, ngoại giao, Đạo Mạch và vòng đời thế lực, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
+Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách, biểu quyết hội đồng, đàm phán khế ước, phân quyền thừa kế, chính danh và kế nhiệm, mục tiêu cá nhân và ký ức NPC, xung đột tông môn–gia tộc, tán tu độc lập, social role đa vai trò, personal contract, favor, world event, personal legacy, scoped reputation, titles, social attitude, parties, party tasks và patron influence, ủy quyền và nhiếp chính, hệ thống lệnh, lãnh địa và công trình, chiến tranh, tình báo, ngoại giao, Đạo Mạch và vòng đời thế lực, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
 
 ### Vertical slice đề xuất — Một đời tán tu
 

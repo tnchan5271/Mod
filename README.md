@@ -15,6 +15,7 @@ Prototype cho một lớp mod chiến lược tu tiên trên Vạn Kiếp Tu Ti�
 - Đã có tán tu: affiliation độc lập, nhóm liên kết lỏng, ảnh hưởng thế giới và save/load; không chịu lệnh hoặc chính trị tông môn.
 - Đã có Foundation of Society: social role đa vai trò, personal contract, favor, world feed và personal legacy; vẫn là prototype Python.
 - Đã có R2.2 Reputation and Favors: danh vọng theo chiều/phạm vi, lan truyền qua nhân chứng có delay, danh hiệu và social attitude tác động quyết định NPC.
+- Đã có R2.3 Companions and Patrons: party có consent/rời đội, party task do thành viên chấp nhận và patron influence từ personal contract.
 - Đã có ủy quyền và thu hồi quyền; quyền lãnh đạo được ủy quyền sẽ điều khiển nhiếp chính khi người chơi bế quan.
 - Đã có Order System: NPC nhận hoặc từ chối lệnh, tiến triển theo năng lực và hoàn thành tạo hiệu ứng thật.
 - Đã có lãnh địa với công trình, chuyên môn, sản xuất linh thảo và suy kiệt tài nguyên.
@@ -46,6 +47,7 @@ PYTHONPATH=src python3 examples/lifecycle.py
 PYTHONPATH=src python3 examples/tan_tu.py
 PYTHONPATH=src python3 examples/living_cultivation_world.py
 PYTHONPATH=src python3 examples/reputation.py
+PYTHONPATH=src python3 examples/companions.py
 ```
 
 ## Kiểm tra Mod API v1 spike
@@ -87,6 +89,7 @@ examples/lifecycle.py       Kịch bản vòng đời và phục hưng thế l�
 examples/tan_tu.py          Kịch bản tán tu độc lập và nhóm liên kết lỏng
 examples/living_cultivation_world.py  Một đời tán tu với xã hội, khế ước và di sản
 examples/reputation.py              Danh vọng theo phạm vi, danh hiệu và quyết định NPC
+examples/companions.py              Party có consent, task tập thể và patron influence
 ```
 
 ## Nguyên tắc thiết kế
