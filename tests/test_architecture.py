@@ -9,6 +9,7 @@ from thien_dao.l1_social.contracts import ContractMixin
 from thien_dao.l1_social.ownership import OwnershipMixin
 from thien_dao.l1_social.reputation import ReputationMixin
 from thien_dao.l1_social.identity import IdentityMixin
+from thien_dao.l1_social.intelligence import IntelligenceMixin
 from thien_dao.l1_social.memory import MemoryMixin
 from thien_dao.l1_social.party import PartyMixin
 from thien_dao.l1_social.power import PowerMixin
@@ -141,6 +142,13 @@ class ArchitectureTest(unittest.TestCase):
         self.assertIs(Simulation.create_party, PartyMixin.create_party)
         self.assertIs(Simulation.respond_party_task, PartyMixin.respond_party_task)
         self.assertIs(Simulation.update_party_tasks, PartyMixin.update_party_tasks)
+
+    def test_intelligence_methods_are_exposed_through_l1_mixin(self) -> None:
+        self.assertTrue(issubclass(Simulation, IntelligenceMixin))
+        self.assertIs(
+            Simulation.reveal_intelligence, IntelligenceMixin.reveal_intelligence
+        )
+        self.assertIs(Simulation.observe_character, IntelligenceMixin.observe_character)
 
     def test_constants_are_shared_without_copying(self) -> None:
         self.assertIs(

@@ -31,6 +31,7 @@ from .l1_social.authority import AuthorityMixin
 from .l1_social.ownership import OwnershipMixin
 from .l1_social.reputation import ReputationMixin
 from .l1_social.identity import IdentityMixin
+from .l1_social.intelligence import IntelligenceMixin
 from .l1_social.party import PartyMixin
 from .l1_social.memory import MemoryMixin
 from .l1_social.power import PowerMixin
@@ -90,7 +91,7 @@ def _tupleize(value: Any) -> Any:
     return value
 
 
-class Simulation(RelationshipMixin, ContractMixin, AuthorityMixin, OwnershipMixin, ReputationMixin, MemoryMixin, EconomyMixin, MilitaryMixin, DynastyMixin, SchedulerMixin, DiplomacyMixin, ChronicleMixin, PoliticsMixin, OrderMixin, PowerMixin, IdentityMixin, PartyMixin):
+class Simulation(RelationshipMixin, ContractMixin, AuthorityMixin, OwnershipMixin, ReputationMixin, MemoryMixin, EconomyMixin, MilitaryMixin, DynastyMixin, SchedulerMixin, DiplomacyMixin, ChronicleMixin, PoliticsMixin, OrderMixin, PowerMixin, IdentityMixin, PartyMixin, IntelligenceMixin):
     def __init__(self, sect: Sect, seed: int = 1) -> None:
         self.sect = sect
         self.seed = seed
@@ -126,46 +127,6 @@ class Simulation(RelationshipMixin, ContractMixin, AuthorityMixin, OwnershipMixi
         self.armies: dict[str, Army] = {}
         self.vassal_contracts: dict[str, VassalContract] = {}
         self.intelligence: dict[str, dict[str, dict[str, Any]]] = {}
-
-
-    def reveal_intelligence(
-        self, observer_id: str, target_id: str
-    ) -> dict[str, Any]:
-        observer = self.characters.get(observer_id)
-        if observer is None:
-            raise KeyError(observer_id)
-        target = self.characters.get(target_id)
-        if target is None:
-            raise KeyError(target_id)
-        confidence = _clamp(30 + observer.administration // 2)
-        info = {
-            "year": self.year,
-            "confidence": confidence,
-            "secrets": deepcopy(target.secrets),
-        }
-        self.intelligence.setdefault(observer_id, {})[target_id] = info
-        return deepcopy(info)
-
-    def observe_character(self, observer_id: str, target_id: str) -> dict[str, Any]:
-        observer = self.characters.get(observer_id)
-        if observer is None:
-            raise KeyError(observer_id)
-        target = self.characters.get(target_id)
-        if target is None:
-            raise KeyError(target_id)
-        result = {
-            "id": target.id,
-            "name": target.name,
-            "role": target.role,
-            "cultivation": target.cultivation,
-            "age": target.age,
-            "alive": target.alive,
-            "intel": {"confidence": 0, "secrets": {}},
-        }
-        intel = self.intelligence.get(observer_id, {}).get(target_id)
-        if intel is not None:
-            result["intel"] = deepcopy(intel)
-        return result
 
 
     def snapshot(self) -> dict[str, Any]:
