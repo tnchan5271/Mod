@@ -13,6 +13,7 @@ Prototype cho một lớp mod chiến lược tu tiên trên Vạn Kiếp Tu Ti�
 - Đã có giải quyết xung đột tông môn–gia tộc: theo tông môn, theo gia tộc, hòa giải hoặc phản tông.
 - Đã có ủy quyền và thu hồi quyền; quyền lãnh đạo được ủy quyền sẽ điều khiển nhiếp chính khi người chơi bế quan.
 - Đã có Order System: NPC nhận hoặc từ chối lệnh, tiến triển theo năng lực và hoàn thành tạo hiệu ứng thật.
+- Đã có lãnh địa với công trình, chuyên môn, sản xuất linh thảo và suy kiệt tài nguyên.
 - Chưa có cơ chế nào được khẳng định là tương thích với game cho tới khi technical spike hoàn tất.
 
 ## Chạy kiểm tra
@@ -27,6 +28,7 @@ PYTHONPATH=src python3 examples/goals.py
 PYTHONPATH=src python3 examples/conflict.py
 PYTHONPATH=src python3 examples/delegation.py
 PYTHONPATH=src python3 examples/orders.py
+PYTHONPATH=src python3 examples/territory.py
 ```
 
 ## Cấu trúc
@@ -43,6 +45,7 @@ examples/goals.py           Kịch bản mục tiêu cá nhân và ký ức NPC
 examples/conflict.py        Kịch bản xung đột tông môn–gia tộc
 examples/delegation.py      Kịch bản ủy quyền và nhiếp chính
 examples/orders.py          Kịch bản giao lệnh cho NPC
+examples/territory.py       Kịch bản lãnh địa, công trình và suy kiệt
 ```
 
 ## Nguyên tắc thiết kế

@@ -11,6 +11,8 @@ from .models import (
     ISSUE_WEIGHTS,
     LEGITIMACY_WEIGHTS,
     SUCCESSOR_RIGHTS,
+    TERRITORY_BUILDING_COSTS,
+    TERRITORY_SPECIALIZATIONS,
     Branch,
     Character,
     Clan,
@@ -19,6 +21,7 @@ from .models import (
     Memory,
     Order,
     Sect,
+    Territory,
 )
 
 
@@ -43,6 +46,7 @@ class Simulation:
         self.clans: dict[str, Clan] = {}
         self.contracts: dict[str, Contract] = {}
         self.orders: dict[str, Order] = {}
+        self.territories: dict[str, Territory] = {}
 
     def _score(self, character: Character, issue: str) -> float:
         weights = ISSUE_WEIGHTS[issue]
@@ -487,6 +491,82 @@ class Simulation:
                 order.assignee_id,
                 f"{assignee.name} completed {order.kind}",
             )
+
+    def build_territory(self, territory_id: str, building: str) -> dict[str, Any]:
+        if territory_id not in self.territories:
+            raise KeyError(territory_id)
+        if building not in TERRITORY_BUILDING_COSTS:
+            raise ValueError(f"Unknown territory building: {building}")
+        territory = self.territories[territory_id]
+        cost = TERRITORY_BUILDING_COSTS[building]
+        if self.sect.treasury < cost:
+            raise ValueError("Insufficient sect treasury")
+        self.transact(-cost, f"{territory.name} built {building}", self.sect.master_id)
+        territory.buildings[building] = territory.buildings.get(building, 0) + 1
+        if building == "linh_dien":
+            territory.prosperity = _clamp(territory.prosperity + 5)
+        elif building == "dan_cac":
+            territory.prosperity = _clamp(territory.prosperity + 3)
+        elif building == "ho_son_dai_tran":
+            territory.defense = _clamp(territory.defense + 10)
+        self.record_history(
+            "territory_built",
+            self.sect.master_id,
+            f"{territory.name} built {building}",
+        )
+        return {"built": building, "cost": cost, "territory_id": territory_id}
+
+    def specialize_territory(
+        self, territory_id: str, specialization: str
+    ) -> dict[str, Any]:
+        if territory_id not in self.territories:
+            raise KeyError(territory_id)
+        if specialization not in TERRITORY_SPECIALIZATIONS:
+            raise ValueError(f"Unknown territory specialization: {specialization}")
+        territory = self.territories[territory_id]
+        territory.specialization = specialization
+        self.record_history(
+            "territory_specialized",
+            self.sect.master_id,
+            f"{territory.name} specialized {specialization}",
+        )
+        return {"specialization": specialization, "territory_id": territory_id}
+
+    def update_territories(self) -> None:
+        for territory in list(self.territories.values()):
+            branch = self.branches.get(territory.branch_id)
+            if branch is None:
+                continue
+            leader = self.characters.get(branch.leader_id)
+            if leader is None or not leader.is_active(self.year):
+                continue
+            production = (
+                max(1, territory.fertility // 10)
+                + territory.buildings.get("linh_dien", 0) * 2
+            )
+            if territory.specialization == "herb_farm":
+                production += max(1, production // 2)
+            branch.inventory["herb"] = branch.inventory.get("herb", 0) + production
+            previous_fertility = territory.fertility
+            territory.fertility = max(
+                0, territory.fertility - max(1, production // 20)
+            )
+            if previous_fertility >= 20 and territory.fertility < 20:
+                self.record_history(
+                    "territory_depleted",
+                    self.sect.master_id,
+                    f"{territory.name} fertility depleted",
+                )
+            if territory.specialization == "trade":
+                territory.prosperity = _clamp(territory.prosperity + 2)
+                branch.treasury += 2
+            elif territory.specialization == "military":
+                territory.defense = _clamp(territory.defense + 1)
+            elif (
+                territory.specialization == "alchemy"
+                and territory.buildings.get("dan_cac", 0) > 0
+            ):
+                territory.prosperity = _clamp(territory.prosperity + 1)
 
     def produce(self) -> None:
         for branch in self.branches.values():
@@ -970,6 +1050,7 @@ class Simulation:
                 and self.year >= character.secluded_until
             ):
                 self.exit_seclusion(character.id)
+        self.update_territories()
         self.produce()
         self.collect_tribute()
         self.update_goals()
@@ -1006,6 +1087,10 @@ class Simulation:
             "orders": {
                 order_id: asdict(order) for order_id, order in self.orders.items()
             },
+            "territories": {
+                territory_id: asdict(territory)
+                for territory_id, territory in self.territories.items()
+            },
             "random_state": self.random.getstate(),
         }
 
@@ -1034,6 +1119,10 @@ class Simulation:
         simulation.orders = {
             order_id: Order(**raw)
             for order_id, raw in data.get("orders", {}).items()
+        }
+        simulation.territories = {
+            territory_id: Territory(**raw)
+            for territory_id, raw in data.get("territories", {}).items()
         }
         simulation.random.setstate(_tupleize(data["random_state"]))
         return simulation

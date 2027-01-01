@@ -75,6 +75,20 @@ AUTHORITY_DOMAINS = (
     "resource_distribution",
 )
 
+TERRITORY_SPECIALIZATIONS = (
+    "balanced",
+    "herb_farm",
+    "alchemy",
+    "military",
+    "trade",
+)
+
+TERRITORY_BUILDING_COSTS = {
+    "linh_dien": 100,
+    "dan_cac": 200,
+    "ho_son_dai_tran": 150,
+}
+
 
 @dataclass
 class Memory:
@@ -151,6 +165,18 @@ class Branch:
         default_factory=lambda: {"herb": 40, "pill": 0}
     )
     treasury: int = 100
+
+
+@dataclass
+class Territory:
+    id: str
+    name: str
+    branch_id: str
+    fertility: int = 70
+    prosperity: int = 50
+    defense: int = 50
+    specialization: str = "balanced"
+    buildings: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass

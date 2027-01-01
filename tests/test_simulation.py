@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from thien_dao import Branch, Character, Clan, Contract, Sect, Simulation
+from thien_dao import Branch, Character, Clan, Contract, Sect, Territory, Simulation
 
 
 class SimulationTest(unittest.TestCase):
@@ -452,6 +452,56 @@ class SimulationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             simulation.issue_order("player", "player", "train_troops", "militia")
 
+    def test_territory_produces_herbs_and_depletes(self) -> None:
+        simulation = self.make_simulation()
+        simulation.territories["t1"] = Territory(
+            "t1",
+            "Cloud Mountain",
+            "branch_cloud",
+            fertility=20,
+            specialization="herb_farm",
+        )
+        simulation.update_territories()
+        branch = simulation.branches["branch_cloud"]
+        self.assertEqual(branch.inventory["herb"], 83)
+        self.assertEqual(simulation.territories["t1"].fertility, 19)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("territory_depleted", kinds)
+
+    def test_build_and_specialize_territory(self) -> None:
+        simulation = self.make_simulation()
+        simulation.sect.treasury = 500
+        simulation.territories["t1"] = Territory(
+            "t1", "Cloud Mountain", "branch_cloud"
+        )
+        result = simulation.build_territory("t1", "linh_dien")
+        self.assertEqual(result["cost"], 100)
+        self.assertEqual(simulation.sect.treasury, 400)
+        self.assertEqual(simulation.territories["t1"].buildings["linh_dien"], 1)
+        self.assertEqual(simulation.territories["t1"].prosperity, 55)
+        self.assertEqual(simulation.sect.ledger[-1]["amount"], -100)
+        simulation.specialize_territory("t1", "trade")
+        simulation.update_territories()
+        branch = simulation.branches["branch_cloud"]
+        self.assertEqual(branch.treasury, 202)
+        self.assertEqual(branch.inventory["herb"], 89)
+        self.assertEqual(simulation.territories["t1"].prosperity, 57)
+
+    def test_territory_validation(self) -> None:
+        simulation = self.make_simulation()
+        simulation.territories["t1"] = Territory(
+            "t1", "Cloud Mountain", "branch_cloud"
+        )
+        with self.assertRaises(KeyError):
+            simulation.build_territory("missing", "linh_dien")
+        with self.assertRaises(ValueError):
+            simulation.build_territory("t1", "unknown")
+        with self.assertRaises(ValueError):
+            simulation.specialize_territory("t1", "unknown")
+        simulation.sect.treasury = 0
+        with self.assertRaises(ValueError):
+            simulation.build_territory("t1", "dan_cac")
+
     def test_seclusion_installs_regent_and_ends_automatically(self) -> None:
         simulation = self.make_simulation()
         simulation.seclude("player", 5)
@@ -481,6 +531,9 @@ class SimulationTest(unittest.TestCase):
         simulation.add_goal("ly", "breakthrough", "next_realm", required=100)
         simulation.add_memory("ly", "punishment", "Test memory", weight=3)
         simulation.issue_order("player", "tran", "train_troops", "militia", required=10)
+        simulation.territories["t1"] = Territory(
+            "t1", "Cloud Mountain", "branch_cloud"
+        )
         simulation.seclude("player", 3)
         simulation.run_years(2)
         with tempfile.TemporaryDirectory() as directory:
