@@ -1,3 +1,4 @@
+from .contracts import ContractMixin
 from .relationships import RelationshipMixin
 from .models import (
     Branch,
@@ -27,6 +28,7 @@ from .models import (
 __all__ = [
     "Branch",
     "Character",
+    "ContractMixin",
     "Clan",
     "Contract",
     "ElderSeat",

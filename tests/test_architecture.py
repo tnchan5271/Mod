@@ -4,6 +4,7 @@ import thien_dao.models as compatibility_models
 from thien_dao import Simulation, l1_social, l2_simulation
 from thien_dao.kernel import constants as kernel_constants
 from thien_dao.l1_social import models as social_models
+from thien_dao.l1_social.contracts import ContractMixin
 from thien_dao.l1_social.relationships import RelationshipMixin
 from thien_dao.l2_simulation import constants as simulation_constants
 from thien_dao.l2_simulation import models as simulation_models
@@ -26,6 +27,14 @@ class ArchitectureTest(unittest.TestCase):
         self.assertIs(
             Simulation.register_clan_member,
             RelationshipMixin.register_clan_member,
+        )
+
+    def test_contract_methods_are_exposed_through_l1_mixin(self) -> None:
+        self.assertTrue(issubclass(Simulation, ContractMixin))
+        self.assertIs(Simulation.respond_marriage, ContractMixin.respond_marriage)
+        self.assertIs(
+            Simulation.respond_vassal_war_call,
+            ContractMixin.respond_vassal_war_call,
         )
 
     def test_constants_are_shared_without_copying(self) -> None:

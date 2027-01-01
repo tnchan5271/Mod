@@ -87,7 +87,7 @@ mod/test/                   Test Node với mock game
 docs/GDD.md                 Thiết kế gameplay và dữ liệu đề xuất
 docs/TECHNICAL_SPIKE.md     Các giả định cần kiểm chứng với game
 src/thien_dao/kernel/       Constants dùng chung và atomic JSON persistence
-src/thien_dao/l1_social/    Social models và RelationshipMixin: identity, quan hệ, family law
+src/thien_dao/l1_social/    Social models, RelationshipMixin và ContractMixin: identity, quan hệ, khế ước
 src/thien_dao/l2_simulation/ Simulation models: war, army, production và logistics
 src/thien_dao/models.py     Façade tương thích cho các import cũ
 src/thien_dao/simulation.py Vòng lặp mô phỏng, quyền lực, chính trị và kế nhiệm
