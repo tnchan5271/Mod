@@ -1,10 +1,10 @@
 id: thien_dao
 name: Thiên Đạo
-version: 0.3.0
+version: 0.2.0
 api_version: 1
 game_version: 0.3.7a
 author: Thien Dao Team
 description: >-
-  Thiên Đạo Mod API v1 L1 core: read-only native inspection, module/entity/time
-  services, consistency diagnostics and draft-only modData. Real save writes remain disabled pending P0.
+  Thiên Đạo Mod API v1 foundation: read-only native inspection, entity registry,
+  lifecycle and draft-only modData. Real save writes remain disabled pending P0.
 script: main.js

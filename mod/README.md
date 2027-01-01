@@ -1,4 +1,4 @@
-# Thiên Đạo — Mod API v1 L1 Core
+# Thiên Đạo — Mod API v1 Foundation
 
 ## Phát hiện từ nguồn công khai
 
@@ -17,38 +17,25 @@ Nguồn tham khảo:
 ## Cấu trúc mod
 
 ```text
-mod.yaml                      Khai báo id, api_version, game_version và script
-main.js                       Đăng ký mod vào window.tuTienMods với boot/ready
-src/core/runtime.js           Composition root và lifecycle của mod
-src/core/core.js              L1 core composition và read-only sync/report
-src/core/lifecycle.js         Boot/ready/destroy idempotent và cleanup
-src/core/module-registry.js   Module dependencies, start/stop và retry
-src/core/config.js            Cấu hình read-only và giới hạn inspection
-src/core/registry.js          Entity registry chỉ đọc canonical run.npc
-src/core/entity-lifecycle.js  Đồng bộ NPC/player reference và thay đổi
-src/core/clock.js             Nhận biết thời gian và chặn backwards/duplicate
-src/core/processing-guard.js  Bounded duplicate-processing guard
-src/core/consistency.js       Kiểm tra identity, inventory và modData
-src/core/diagnostics.js       Bounded error/info log
-src/core/performance.js       Bounded timing metrics cho explicit operations
-src/core/persistence.js       Đọc/migrate modData trên draft, không ghi live state
-src/core/inspect.js           Inspection cũ và native inspection read-only
-src/core/actions.js           Actions inspect, draft, core-sync và core-report
-src/core/game.js              Adapter đọc run, nhân vật, kho, NPC, log và toast
-src/core/spike.js             Technical spike cũ và action thien_dao:spike
-test/                         Test Node dùng mock game, không cần dependency
+mod.yaml                 Khai báo id, api_version, game_version và script
+main.js                  Đăng ký mod vào window.tuTienMods với boot/ready
+src/core/runtime.js      Composition root và lifecycle của mod
+src/core/lifecycle.js    Boot/ready/destroy idempotent và cleanup
+src/core/config.js       Cấu hình read-only và giới hạn inspection
+src/core/registry.js     Entity registry chỉ đọc canonical run.npc
+src/core/persistence.js  Đọc/migrate modData trên draft, không ghi live state
+src/core/inspect.js      Inspection cũ và native inspection read-only
+src/core/actions.js      Actions thien_dao:inspect và thien_dao:draft
+src/core/game.js         Adapter đọc run, nhân vật, kho, NPC, log và toast
+src/core/spike.js        Technical spike cũ và action thien_dao:spike
+test/                    Test Node dùng mock game, không cần dependency
 ```
 
 ## Phạm vi hiện tại
 
 - `boot`/`ready` được bảo vệ khỏi đăng ký lặp; `destroy` chạy cleanup theo thứ tự ngược và idempotent.
-- Module registry hỗ trợ dependency order, phát hiện cycle/missing dependency và retry khi boot thất bại.
 - `thien_dao:inspect` đọc `run.nhanVat`, `run.npc`, inventory và candidate time fields; registry giới hạn mặc định tối đa 500 entry và báo `truncated` khi bị cắt.
 - `run.npc` là canonical collection cho registry mới. `npcList` và `nhanVatKhac` chỉ được giữ trong inspection cũ như diagnostic, không được coi là API đã xác nhận.
-- Entity lifecycle theo dõi thêm/cập nhật/xóa NPC và thay đổi player bằng stable ID; khi inspection bị cắt hoặc thiếu collection, nó không suy ra removal/death.
-- Clock đọc `run.nam` và candidate time fields; duplicate sample và backwards year bị chặn cho tới khi core được reset ở biên save/load.
-- Consistency checker báo identity, inventory và modData schema vấn đề; error log và performance meter đều có giới hạn bộ nhớ.
-- `thien_dao:core-sync` và `thien_dao:core-report` chỉ tạo báo cáo read-only, không quét NPC mỗi khung hình.
 - `thien_dao:draft` đọc `run.modData.thien_dao`, migrate schema trên bản clone và báo `live_unchanged`; không tạo `modData`, không ghi state và không gọi save.
 - `thien_dao:spike` được giữ để tương thích regression cũ; nó chỉ clone inventory và không ghi save thật.
 - Chưa có bằng chứng ID ổn định qua reload, NPC ngoài phạm vi người chơi, migration save thật, time skip hoặc tương thích với mod khác.
