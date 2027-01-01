@@ -1,3 +1,4 @@
+from .chronicle import ChronicleMixin
 from .diplomacy import DiplomacyMixin
 from .dynasty import DynastyMixin
 from .economy import EconomyMixin
@@ -19,6 +20,7 @@ __all__ = [
     "Army",
     "EconomyMixin",
     "CraftRecipe",
+    "ChronicleMixin",
     "DiplomacyMixin",
     "DynastyMixin",
     "MercenaryContract",
