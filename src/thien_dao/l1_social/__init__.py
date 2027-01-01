@@ -2,6 +2,7 @@ from .authority import AuthorityMixin
 from .contracts import ContractMixin
 from .identity import IdentityMixin
 from .ownership import OwnershipMixin
+from .party import PartyMixin
 from .power import PowerMixin
 from .reputation import ReputationMixin
 from .memory import MemoryMixin
@@ -51,6 +52,7 @@ __all__ = [
     "OwnershipMixin",
     "Party",
     "PartyInvitation",
+    "PartyMixin",
     "PartyTask",
     "PersonalContract",
     "PersonalLegacy",
