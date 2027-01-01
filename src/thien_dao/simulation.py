@@ -17,6 +17,7 @@ from .models import (
     SUCCESSOR_RIGHTS,
     TERRITORY_BUILDING_COSTS,
     TERRITORY_SPECIALIZATIONS,
+    WAR_OBJECTIVES,
     Branch,
     Character,
     Clan,
@@ -26,6 +27,7 @@ from .models import (
     Faction,
     Goal,
     Memory,
+    MercenaryContract,
     Order,
     Party,
     PartyInvitation,
@@ -84,6 +86,7 @@ class Simulation:
         self.production_batches: dict[str, ProductionBatch] = {}
         self.trade_routes: dict[str, TradeRoute] = {}
         self.shipments: dict[str, Shipment] = {}
+        self.mercenary_contracts: dict[str, MercenaryContract] = {}
         self.intelligence: dict[str, dict[str, dict[str, Any]]] = {}
 
     def _score(self, character: Character, issue: str) -> float:
@@ -1796,10 +1799,14 @@ class Simulation:
             "allied": faction.allied,
         }
 
-    def declare_war(self, faction_id: str) -> dict[str, Any]:
+    def declare_war(
+        self, faction_id: str, objective: str = "territory"
+    ) -> dict[str, Any]:
         faction = self.factions.get(faction_id)
         if faction is None:
             raise KeyError(faction_id)
+        if objective not in WAR_OBJECTIVES:
+            raise ValueError(f"Unknown war objective: {objective}")
         if faction.allied:
             raise ValueError("Cannot declare war on an ally")
         if any(
@@ -1811,6 +1818,7 @@ class Simulation:
             id=f"war_{faction_id}_{len(self.wars)}",
             attacker_id=self.sect.id,
             defender_id=faction_id,
+            objective=objective,
         )
         self.wars[war.id] = war
         self.record_history(
@@ -1818,7 +1826,160 @@ class Simulation:
             self.sect.master_id,
             f"{self.sect.name} declared war on {faction.name}",
         )
-        return {"war_id": war.id, "status": war.status}
+        return {
+            "war_id": war.id,
+            "status": war.status,
+            "objective": war.objective,
+        }
+
+    def _war_supplier_inventory(self, supplier: Character) -> dict[str, int]:
+        if supplier.branch_id:
+            branch = self.branches.get(supplier.branch_id)
+            if branch is not None and branch.leader_id == supplier.id:
+                return branch.inventory
+        return supplier.inventory
+
+    def send_war_supplies(
+        self, war_id: str, supplier_id: str, items: dict[str, int]
+    ) -> dict[str, Any]:
+        war = self.wars.get(war_id)
+        if war is None:
+            raise KeyError(war_id)
+        if war.status != "active":
+            raise ValueError("War is not active")
+        supplier = self._get_active_character(supplier_id)
+        if not isinstance(items, dict) or not items:
+            raise ValueError("War supplies cannot be empty")
+        for item, count in items.items():
+            if (
+                not isinstance(item, str)
+                or not item
+                or not isinstance(count, int)
+                or isinstance(count, bool)
+                or count <= 0
+            ):
+                raise ValueError("Invalid war supply item")
+        inventory = self._war_supplier_inventory(supplier)
+        for item, count in items.items():
+            if inventory.get(item, 0) < count:
+                raise ValueError(f"Insufficient {item}")
+        for item, count in items.items():
+            inventory[item] -= count
+            war.supplies[item] = war.supplies.get(item, 0) + count
+        self.record_history(
+            "war_supplies_sent",
+            supplier_id,
+            f"{supplier.name} sent supplies to {war.id}",
+        )
+        return {"war_id": war_id, "supplies": deepcopy(war.supplies)}
+
+    def update_war_logistics(self) -> None:
+        for war in self.wars.values():
+            if war.status != "active":
+                continue
+            consumed = False
+            for item in ("pill", "herb", "food"):
+                if war.supplies.get(item, 0) > 0:
+                    war.supplies[item] -= 1
+                    if war.supplies[item] == 0:
+                        del war.supplies[item]
+                    consumed = True
+                    break
+            if consumed:
+                war.supply_shortage = max(0, war.supply_shortage - 1)
+            else:
+                war.supply_shortage += 1
+            if war.supply_shortage == 3:
+                self.record_history(
+                    "war_supply_crisis",
+                    self.sect.master_id,
+                    f"War {war.id} has a supply crisis",
+                )
+                self.record_world_event(
+                    "war_supply_crisis",
+                    f"War {war.id} has a supply crisis",
+                    actor_ids=[war.attacker_id, war.defender_id],
+                    public=True,
+                )
+
+    def hire_mercenary(
+        self, war_id: str, mercenary_id: str, fee: int
+    ) -> MercenaryContract:
+        war = self.wars.get(war_id)
+        if war is None:
+            raise KeyError(war_id)
+        if war.status != "active":
+            raise ValueError("War is not active")
+        mercenary = self._get_active_character(mercenary_id)
+        if mercenary.affiliation != "tan_tu":
+            raise ValueError("Only tan tu can sign a mercenary contract")
+        if mercenary_id in war.mercenary_ids:
+            raise ValueError("Mercenary is already hired")
+        if not isinstance(fee, int) or isinstance(fee, bool) or fee <= 0:
+            raise ValueError("Mercenary fee must be a positive integer")
+        if any(
+            contract.war_id == war_id
+            and contract.mercenary_id == mercenary_id
+            and contract.status == "offered"
+            for contract in self.mercenary_contracts.values()
+        ):
+            raise ValueError("Mercenary contract is already pending")
+        contract = MercenaryContract(
+            id=f"mercenary_{len(self.mercenary_contracts)}",
+            war_id=war_id,
+            mercenary_id=mercenary_id,
+            fee=fee,
+        )
+        self.mercenary_contracts[contract.id] = contract
+        self.record_history(
+            "mercenary_offered",
+            self.sect.master_id,
+            f"Offered {mercenary.name} a mercenary contract",
+        )
+        return contract
+
+    def respond_mercenary_contract(
+        self, contract_id: str, character_id: str, decision: str
+    ) -> dict[str, Any]:
+        contract = self.mercenary_contracts.get(contract_id)
+        if contract is None:
+            raise KeyError(contract_id)
+        if character_id != contract.mercenary_id:
+            raise ValueError("Only the mercenary can respond")
+        if contract.status != "offered":
+            raise ValueError("Mercenary contract is not pending")
+        if decision not in {"accept", "decline"}:
+            raise ValueError("Decision must be accept or decline")
+        mercenary = self._get_active_character(character_id)
+        war = self.wars.get(contract.war_id)
+        if war is None:
+            raise KeyError(contract.war_id)
+        if war.status != "active":
+            raise ValueError("War is not active")
+        fee_paid = 0
+        if decision == "accept":
+            if mercenary.id in war.mercenary_ids:
+                raise ValueError("Mercenary is already hired")
+            if self.sect.treasury < contract.fee:
+                raise ValueError("Insufficient sect treasury")
+            self.transact(
+                -contract.fee, f"Mercenary {mercenary.name}", mercenary.id
+            )
+            war.mercenary_ids.append(mercenary.id)
+            contract.status = "active"
+            fee_paid = contract.fee
+        else:
+            contract.status = "declined"
+        self.record_history(
+            f"mercenary_{contract.status}",
+            mercenary.id,
+            f"{mercenary.name} {decision} mercenary contract",
+        )
+        return {
+            "status": contract.status,
+            "war_id": war.id,
+            "fee_paid": fee_paid,
+        }
 
     def _apply_attacker_losses(self, losses: int) -> None:
         military_characters = [
@@ -1860,6 +2021,13 @@ class Simulation:
             for character in self.characters.values()
             if character.is_active(self.year)
         )
+        attacker_power += sum(
+            max(1, self.characters[mercenary_id].power.get("military", 0) // 2)
+            for mercenary_id in war.mercenary_ids
+            if mercenary_id in self.characters
+            and self.characters[mercenary_id].is_active(self.year)
+        )
+        attacker_power = max(0, attacker_power - war.supply_shortage * 5)
         if pill_support:
             if support_branch_id is None:
                 raise ValueError("Support branch is required for pill support")
@@ -2880,6 +3048,7 @@ class Simulation:
         self.produce()
         self.update_production()
         self.update_shipments()
+        self.update_war_logistics()
         self.collect_tribute()
         self.update_goals()
         self.update_orders()
@@ -2981,6 +3150,10 @@ class Simulation:
                 shipment_id: asdict(shipment)
                 for shipment_id, shipment in self.shipments.items()
             },
+            "mercenary_contracts": {
+                contract_id: asdict(contract)
+                for contract_id, contract in self.mercenary_contracts.items()
+            },
             "intelligence": deepcopy(self.intelligence),
             "random_state": self.random.getstate(),
         }
@@ -3080,6 +3253,10 @@ class Simulation:
         simulation.shipments = {
             shipment_id: Shipment(**raw)
             for shipment_id, raw in data.get("shipments", {}).items()
+        }
+        simulation.mercenary_contracts = {
+            contract_id: MercenaryContract(**raw)
+            for contract_id, raw in data.get("mercenary_contracts", {}).items()
         }
         simulation.intelligence = deepcopy(data.get("intelligence", {}))
         simulation.random.setstate(_tupleize(data["random_state"]))

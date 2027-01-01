@@ -167,6 +167,10 @@ Thông tin công khai và bí mật phải tách biệt. NPC không mặc nhiên
 
 AI quản trị theo bốn cấp: người chơi đặt chiến lược, hội đồng trưởng lão làm chính sách chuyên ngành, đường chủ và đà chủ điều hành đơn vị, NPC lo công việc và đời sống cá nhân.
 
+### War objectives, supply và mercenaries
+
+`War.objective` phân biệt `territory`, `tribute`, `rescue`, `hunt` và `defend` thay vì mọi cuộc chiến mặc định là chiếm lãnh thổ. `send_war_supplies` trừ vật tư khỏi kho cá nhân hoặc kho branch của leader; `update_war_logistics` tiêu hao supply mỗi năm và tăng `supply_shortage` khi thiếu, khiến sức tấn công trong `fight_war` bị giảm. `MercenaryContract` chỉ dành cho tán tu, yêu cầu mercenary chấp nhận trước khi sect thanh toán phí qua ledger; mercenary từ chối không phát sinh chi phí và không bị đưa vào war party.
+
 ## 12. Vertical slice — The First Hundred Years
 
 | Hạng mục | Phạm vi |
@@ -182,7 +186,7 @@ AI quản trị theo bốn cấp: người chơi đặt chiến lược, hội �
 
 Kịch bản: người chơi bổ nhiệm nhân sự, thiết lập chính sách rồi bế quan 50 năm. Khi xuất quan, kết quả phụ thuộc vào nhân sự, chính sách và biến cố thực sự xảy ra.
 
-Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách, biểu quyết hội đồng, đàm phán khế ước, phân quyền thừa kế, chính danh và kế nhiệm, mục tiêu cá nhân và ký ức NPC, xung đột tông môn–gia tộc, tán tu độc lập, social role đa vai trò, personal contract, favor, world event, personal legacy, scoped reputation, titles, social attitude, parties, party tasks, patron influence, elder seats, craft recipes, production batches, trade routes và shipments, ủy quyền và nhiếp chính, hệ thống lệnh, lãnh địa và công trình, chiến tranh, tình báo, ngoại giao, Đạo Mạch và vòng đời thế lực, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
+Prototype hiện tại mô phỏng quyền lực theo vấn đề, kho và giao dịch, sản xuất đan dược, cống nạp, chính sách, biểu quyết hội đồng, đàm phán khế ước, phân quyền thừa kế, chính danh và kế nhiệm, mục tiêu cá nhân và ký ức NPC, xung đột tông môn–gia tộc, tán tu độc lập, social role đa vai trò, personal contract, favor, world event, personal legacy, scoped reputation, titles, social attitude, parties, party tasks, patron influence, elder seats, craft recipes, production batches, trade routes, shipments, war objectives, supply logistics và mercenary contracts, ủy quyền và nhiếp chính, hệ thống lệnh, lãnh địa và công trình, chiến tranh, tình báo, ngoại giao, Đạo Mạch và vòng đời thế lực, bất mãn, thay đổi nhiếp chính, sử ký và save/load JSON. Đây là mô hình độc lập, chưa phải mod đã gắn vào game.
 
 ### Vertical slice đề xuất — Một đời tán tu
 

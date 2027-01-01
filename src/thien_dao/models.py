@@ -96,6 +96,8 @@ AUTHORITY_DOMAINS = (
     "resource_distribution",
 )
 
+WAR_OBJECTIVES = ("territory", "tribute", "rescue", "hunt", "defend")
+
 TERRITORY_SPECIALIZATIONS = (
     "balanced",
     "herb_farm",
@@ -391,6 +393,19 @@ class War:
     defender_losses: int = 0
     loot: int = 0
     rounds: int = 0
+    objective: str = "territory"
+    supplies: dict[str, int] = field(default_factory=dict)
+    supply_shortage: int = 0
+    mercenary_ids: list[str] = field(default_factory=list)
+
+
+@dataclass
+class MercenaryContract:
+    id: str
+    war_id: str
+    mercenary_id: str
+    fee: int
+    status: str = "offered"
 
 
 @dataclass

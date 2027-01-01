@@ -199,6 +199,7 @@ class SimulationTest(unittest.TestCase):
             "production_batches",
             "trade_routes",
             "shipments",
+            "mercenary_contracts",
         ):
             legacy.pop(key, None)
         for raw in legacy["characters"].values():
@@ -621,6 +622,68 @@ class SimulationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             simulation.dispatch_shipment(route.id, "nguyen", {})
         self.assertEqual(simulation.shipments, {})
+
+    def test_war_objective_and_supply_logistics(self) -> None:
+        simulation = self.make_simulation()
+        simulation.factions["enemy"] = Faction(
+            "enemy", "Enemy", military=10, territory_defense=10
+        )
+        result = simulation.declare_war("enemy", objective="rescue")
+        war = simulation.wars[result["war_id"]]
+        self.assertEqual(war.objective, "rescue")
+        supplier = self.add_tan_tu(simulation, "nguyen")
+        supplier.inventory = {"pill": 2}
+        simulation.send_war_supplies(war.id, "nguyen", {"pill": 2})
+        self.assertEqual(supplier.inventory["pill"], 0)
+        self.assertEqual(war.supplies["pill"], 2)
+        simulation.update_war_logistics()
+        self.assertEqual(war.supplies["pill"], 1)
+        self.assertEqual(war.supply_shortage, 0)
+        simulation.update_war_logistics()
+        self.assertNotIn("pill", war.supplies)
+        simulation.update_war_logistics()
+        self.assertEqual(war.supply_shortage, 1)
+
+    def test_mercenary_contract_requires_consent_and_pays(self) -> None:
+        simulation = self.make_simulation()
+        simulation.factions["enemy"] = Faction("enemy", "Enemy")
+        war_id = simulation.declare_war("enemy")["war_id"]
+        mercenary = self.add_tan_tu(simulation, "nguyen")
+        mercenary.power["military"] = 80
+        self.add_tan_tu(simulation, "linh")
+        contract = simulation.hire_mercenary(war_id, "nguyen", 100)
+        treasury = simulation.sect.treasury
+        self.assertEqual(contract.status, "offered")
+        self.assertEqual(simulation.sect.treasury, treasury)
+        with self.assertRaises(ValueError):
+            simulation.respond_mercenary_contract(contract.id, "linh", "accept")
+        result = simulation.respond_mercenary_contract(
+            contract.id, "nguyen", "accept"
+        )
+        self.assertEqual(result["status"], "active")
+        self.assertEqual(result["fee_paid"], 100)
+        self.assertEqual(simulation.sect.treasury, treasury - 100)
+        self.assertEqual(simulation.wars[war_id].mercenary_ids, ["nguyen"])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "mercenary_save.json"
+            simulation.save(path)
+            loaded = Simulation.load(path)
+        self.assertEqual(loaded.snapshot(), simulation.snapshot())
+
+    def test_mercenary_can_decline_without_payment(self) -> None:
+        simulation = self.make_simulation()
+        simulation.factions["enemy"] = Faction("enemy", "Enemy")
+        war_id = simulation.declare_war("enemy")["war_id"]
+        self.add_tan_tu(simulation, "nguyen")
+        contract = simulation.hire_mercenary(war_id, "nguyen", 100)
+        treasury = simulation.sect.treasury
+        result = simulation.respond_mercenary_contract(
+            contract.id, "nguyen", "decline"
+        )
+        self.assertEqual(result["status"], "declined")
+        self.assertEqual(result["fee_paid"], 0)
+        self.assertEqual(simulation.sect.treasury, treasury)
+        self.assertEqual(simulation.wars[war_id].mercenary_ids, [])
 
     def test_influence_depends_on_issue(self) -> None:
         simulation = self.make_simulation()
