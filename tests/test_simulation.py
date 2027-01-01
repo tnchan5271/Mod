@@ -336,6 +336,61 @@ class SimulationTest(unittest.TestCase):
         aligned = simulation.resolve_conflict("ly", "defend", "defend")
         self.assertEqual(aligned["decision"], "aligned")
 
+    def test_delegation_is_accepted_and_controls_regency(self) -> None:
+        simulation = self.make_simulation()
+        vuong = simulation.characters["vuong"]
+        vuong.loyalty = {"sect": 100, "master": 100, "clan": 90}
+        vuong.satisfaction = 100
+        result = simulation.delegate_authority("sect_leadership", "vuong")
+        self.assertTrue(result["accepted"])
+        self.assertEqual(
+            simulation.sect.delegations["sect_leadership"], "vuong"
+        )
+        simulation.seclude("player", 5)
+        self.assertEqual(simulation.sect.regent_id, "vuong")
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("authority_delegated", kinds)
+        self.assertIn("seclusion_start", kinds)
+
+    def test_delegation_can_be_rejected(self) -> None:
+        simulation = self.make_simulation()
+        ly = simulation.characters["ly"]
+        ly.loyalty = {"sect": 0, "master": 0, "clan": 95}
+        ly.satisfaction = 0
+        ly.ambition = 0
+        result = simulation.delegate_authority("war", "ly")
+        self.assertFalse(result["accepted"])
+        self.assertNotIn("war", simulation.sect.delegations)
+        self.assertEqual(ly.grievance, 5)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("authority_rejected", kinds)
+
+    def test_revoke_authority(self) -> None:
+        simulation = self.make_simulation()
+        tran = simulation.characters["tran"]
+        tran.loyalty = {"sect": 100, "master": 100, "clan": 70}
+        tran.satisfaction = 100
+        simulation.delegate_authority("war", "tran")
+        result = simulation.revoke_authority("war")
+        self.assertTrue(result["revoked"])
+        self.assertNotIn("war", simulation.sect.delegations)
+        self.assertEqual(tran.loyalty["master"], 95)
+        self.assertEqual(tran.grievance, 10)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("authority_revoked", kinds)
+
+    def test_authority_validation(self) -> None:
+        simulation = self.make_simulation()
+        with self.assertRaises(ValueError):
+            simulation.delegate_authority("unknown", "tran")
+        with self.assertRaises(KeyError):
+            simulation.delegate_authority("war", "missing")
+        with self.assertRaises(KeyError):
+            simulation.revoke_authority("war")
+        simulation.characters["tran"].alive = False
+        with self.assertRaises(ValueError):
+            simulation.delegate_authority("war", "tran")
+
     def test_seclusion_installs_regent_and_ends_automatically(self) -> None:
         simulation = self.make_simulation()
         simulation.seclude("player", 5)

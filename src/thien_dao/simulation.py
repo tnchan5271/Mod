@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .models import (
+    AUTHORITY_DOMAINS,
     ISSUE_WEIGHTS,
     LEGITIMACY_WEIGHTS,
     SUCCESSOR_RIGHTS,
@@ -710,6 +711,74 @@ class Simulation:
             "scores": scores,
         }
 
+    def delegate_authority(self, domain: str, character_id: str) -> dict[str, Any]:
+        if domain not in AUTHORITY_DOMAINS:
+            raise ValueError(f"Unknown authority domain: {domain}")
+        character = self.characters.get(character_id)
+        if character is None:
+            raise KeyError(character_id)
+        if not character.alive or not character.is_active(self.year):
+            raise ValueError("Character is not active")
+        influence = self.influence(domain)
+        score = (
+            50
+            + (character.loyalty.get("master", 50) - 50) // 3
+            + (character.loyalty.get("sect", 50) - 50) // 4
+            + (character.satisfaction - 50) // 5
+            + int(influence.get(character_id, 0) / 10)
+            + character.ambition // 10
+        )
+        score = _clamp(score)
+        accepted = score >= 55
+        result = {
+            "accepted": accepted,
+            "domain": domain,
+            "character_id": character_id,
+            "score": score,
+        }
+        if accepted:
+            self.sect.delegations[domain] = character_id
+            character.power["office"] = character.power.get("office", 0) + 5
+            character.grievance = _clamp(character.grievance - 5)
+            self.record_history(
+                "authority_delegated",
+                self.sect.master_id,
+                f"{character.name} accepted {domain}",
+            )
+        else:
+            character.grievance = _clamp(character.grievance + 5)
+            self.record_history(
+                "authority_rejected",
+                character_id,
+                f"{character.name} rejected {domain}",
+            )
+        return result
+
+    def revoke_authority(self, domain: str) -> dict[str, Any]:
+        if domain not in AUTHORITY_DOMAINS:
+            raise ValueError(f"Unknown authority domain: {domain}")
+        if domain not in self.sect.delegations:
+            raise KeyError(domain)
+        character_id = self.sect.delegations.pop(domain)
+        character = self.characters.get(character_id)
+        if character is not None:
+            character.loyalty["master"] = _clamp(
+                character.loyalty.get("master", 50) - 5
+            )
+            character.grievance = _clamp(character.grievance + 10)
+        if domain == "sect_leadership" and self.sect.regent_id == character_id:
+            self.sect.regent_id = None
+        self.record_history(
+            "authority_revoked",
+            self.sect.master_id,
+            f"{domain} authority revoked from {character_id}",
+        )
+        return {
+            "revoked": True,
+            "domain": domain,
+            "character_id": character_id,
+        }
+
     def seclude(self, character_id: str, years: int) -> None:
         character = self.characters.get(character_id)
         if character is None:
@@ -721,21 +790,34 @@ class Simulation:
         if years <= 0:
             raise ValueError("Seclusion must last at least one year")
         if character_id == self.sect.master_id:
-            candidates = [
-                candidate
-                for candidate in self.characters.values()
-                if candidate.id != character_id and candidate.is_active(self.year)
-            ]
-            if not candidates:
-                raise ValueError("No active regent candidate")
-            regent = max(
-                candidates,
-                key=lambda candidate: (
-                    self._score(candidate, "sect_leadership"),
-                    candidate.id,
-                ),
+            delegated_id = self.sect.delegations.get("sect_leadership")
+            delegated = (
+                self.characters.get(delegated_id) if delegated_id else None
             )
-            self.sect.regent_id = regent.id
+            if (
+                delegated is not None
+                and delegated.is_active(self.year)
+                and delegated.id != character_id
+            ):
+                self.sect.regent_id = delegated.id
+            else:
+                if delegated_id:
+                    self.sect.delegations.pop("sect_leadership", None)
+                candidates = [
+                    candidate
+                    for candidate in self.characters.values()
+                    if candidate.id != character_id and candidate.is_active(self.year)
+                ]
+                if not candidates:
+                    raise ValueError("No active regent candidate")
+                regent = max(
+                    candidates,
+                    key=lambda candidate: (
+                        self._score(candidate, "sect_leadership"),
+                        candidate.id,
+                    ),
+                )
+                self.sect.regent_id = regent.id
         character.secluded_until = self.year + years
         self.record_history(
             "seclusion_start",

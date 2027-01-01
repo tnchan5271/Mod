@@ -68,6 +68,13 @@ LEGITIMACY_WEIGHTS = {
     "chu_ha": 1.0,
 }
 
+AUTHORITY_DOMAINS = (
+    "sect_leadership",
+    "war",
+    "production",
+    "resource_distribution",
+)
+
 
 @dataclass
 class Memory:
@@ -161,3 +168,4 @@ class Sect:
     ledger: list[dict[str, Any]] = field(default_factory=list)
     history: list[dict[str, Any]] = field(default_factory=list)
     inheritance: dict[str, str] = field(default_factory=dict)
+    delegations: dict[str, str] = field(default_factory=dict)
