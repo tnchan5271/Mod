@@ -1,5 +1,10 @@
 from __future__ import annotations
 
+SCHEMA_VERSION = 2
+HISTORY_LIMIT = 500
+WORLD_EVENT_LIMIT = 500
+TIME_SKIP_THRESHOLD = 100
+
 POWER_SOURCES = (
     "cultivation",
     "office",

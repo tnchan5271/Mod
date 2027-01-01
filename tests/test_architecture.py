@@ -15,6 +15,7 @@ from thien_dao.l2_simulation import models as simulation_models
 from thien_dao.l2_simulation.dynasty import DynastyMixin
 from thien_dao.l2_simulation.economy import EconomyMixin
 from thien_dao.l2_simulation.military import MilitaryMixin
+from thien_dao.l2_simulation.scheduler import SchedulerMixin
 
 
 class ArchitectureTest(unittest.TestCase):
@@ -87,6 +88,12 @@ class ArchitectureTest(unittest.TestCase):
         self.assertIs(Simulation.succeed, DynastyMixin.succeed)
         self.assertIs(Simulation.succeed_clan, DynastyMixin.succeed_clan)
         self.assertIs(Simulation.legitimacy_score, DynastyMixin.legitimacy_score)
+
+    def test_scheduler_methods_are_exposed_through_l2_mixin(self) -> None:
+        self.assertTrue(issubclass(Simulation, SchedulerMixin))
+        self.assertIs(Simulation.advance_year, SchedulerMixin.advance_year)
+        self.assertIs(Simulation.run_years, SchedulerMixin.run_years)
+        self.assertIs(Simulation.update_lifecycle, SchedulerMixin.update_lifecycle)
 
     def test_constants_are_shared_without_copying(self) -> None:
         self.assertIs(
