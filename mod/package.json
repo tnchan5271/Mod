@@ -1,10 +1,10 @@
 {
   "name": "thien-dao-mod",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check": "node --check main.js && node --check src/core/version.js && node --check src/core/game.js && node --check src/core/inspect.js && node --check src/core/spike.js"
+    "check": "node --check main.js && node --check src/core/version.js && node --check src/core/config.js && node --check src/core/game.js && node --check src/core/registry.js && node --check src/core/persistence.js && node --check src/core/lifecycle.js && node --check src/core/inspect.js && node --check src/core/actions.js && node --check src/core/runtime.js && node --check src/core/spike.js"
   }
 }

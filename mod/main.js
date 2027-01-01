@@ -1,19 +1,19 @@
-import { bootSpike, readySpike } from './src/core/spike.js';
-import { MOD_ID, VERSION } from './src/core/version.js';
+import { bootRuntime, readyRuntime } from './src/core/runtime.js';
+import { API_VERSION, MOD_ID, VERSION } from './src/core/version.js';
 
 function boot(tuTien, mod) {
-  bootSpike(tuTien, mod);
+  return bootRuntime(tuTien, mod);
 }
 
 function ready(tuTien, mod) {
-  readySpike(tuTien, mod);
+  return readyRuntime(tuTien, mod);
 }
 
 (window.tuTienMods ??= []).push({
   id: MOD_ID,
   name: 'Thiên Đạo',
   version: VERSION,
-  apiVersion: 1,
+  apiVersion: API_VERSION,
   boot,
   ready,
 });
