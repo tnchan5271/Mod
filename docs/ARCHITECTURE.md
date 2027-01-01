@@ -2,7 +2,7 @@
 
 ## Trạng thái triển khai
 
-Phase foundation đã tách `kernel.constants`, `kernel.persistence`, các model xã hội vào `l1_social` và các model mô phỏng vào `l2_simulation`. Relationship, family tree, family law và contract/consent đã được extraction vào `RelationshipMixin` và `ContractMixin`; `Simulation` kế thừa các mixin này để giữ nguyên API. `thien_dao.models` vẫn là façade tương thích để không phá import và snapshot hiện có. Các service/engine còn lại sẽ được tách tiếp theo từng vertical slice.
+Phase foundation đã tách `kernel.constants`, `kernel.persistence`, các model xã hội vào `l1_social` và các model mô phỏng vào `l2_simulation`. Relationship, family tree, family law, contract/consent, policy, elder council, delegation, order issuance và seclusion/regency đã được extraction vào `RelationshipMixin`, `ContractMixin` và `AuthorityMixin`; `Simulation` kế thừa các mixin này để giữ nguyên API. `thien_dao.models` vẫn là façade tương thích để không phá import và snapshot hiện có. Các service/engine còn lại sẽ được tách tiếp theo từng vertical slice.
 
 ## Ranh giới target
 
