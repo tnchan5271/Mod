@@ -1,0 +1,40 @@
+# Thiên Đạo — Layered Architecture
+
+## Trạng thái triển khai
+
+Phase foundation đã tách `kernel.constants`, `kernel.persistence`, các model xã hội vào `l1_social` và các model mô phỏng vào `l2_simulation`. `thien_dao.models` vẫn là façade tương thích để không phá import và snapshot hiện có. `Simulation` vẫn là orchestrator; việc tách service/engine sẽ được làm tiếp theo từng vertical slice.
+
+## Ranh giới target
+
+| Tầng | Trách nhiệm | Không được chứa |
+|---|---|---|
+| Kernel | ID, event/clock ports, constants dùng chung, atomic JSON persistence | Quy tắc gameplay cụ thể |
+| L0 Native | Native entity mapping, game API adapter, native save migration | Domain rules |
+| L1 Social | Identity, relationships, authority, ownership, contracts, memory, reputation, intelligence access | Production, war, economy simulation |
+| L2 Simulation | Economy, industry, logistics, military, diplomacy, dynasty, events, scheduler | Tự cấp quyền hoặc thay đổi ownership ngoài service L1 |
+| L3 Views | Read-only personal, organization và world projections | Mutation hoặc gameplay logic |
+| L4 Content | Recipes, goals, events, family laws, scenarios và content packs | Copy core engine |
+
+Dependency một chiều:
+
+```text
+L4 Content → L3 Views / L2 Simulation → L1 Social → L0 Native / Kernel
+```
+
+Native adapter chỉ được wire ở composition root. Domain core không import API game trực tiếp.
+
+## Invariants bắt buộc
+
+- Stable entity ID và clean affiliation transition.
+- Consent cho contract, marriage và war participation.
+- Asset conservation và transaction ledger.
+- Atomic save, backup recovery và schema migration.
+- Bounded history/world events và quiet time-skip an toàn.
+- Native-first và save-safe; chưa tuyên bố tương thích game thật khi chưa có P0 runtime evidence.
+
+## Tiếp theo
+
+1. Giữ facade `Simulation` và tách L1 services theo identity, contracts, authority và ownership.
+2. Tách L2 engines theo vertical slice, chạy toàn bộ regression sau mỗi bước.
+3. Thêm L3 read-only views và L4 content packs.
+4. Chỉ kết nối native save/API sau khi có game version/build, sanitized full save và runtime inspection log.

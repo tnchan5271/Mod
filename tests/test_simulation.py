@@ -2109,7 +2109,7 @@ class SimulationTest(unittest.TestCase):
             original = path.read_text(encoding="utf-8")
             simulation.sect.treasury = 777
             with mock.patch(
-                "thien_dao.simulation.os.replace",
+                "thien_dao.kernel.persistence.os.replace",
                 side_effect=OSError("simulated replace failure"),
             ):
                 with self.assertRaises(OSError):

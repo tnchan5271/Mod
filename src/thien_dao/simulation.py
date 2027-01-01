@@ -1,59 +1,63 @@
 from __future__ import annotations
 
 import json
-import os
 import random
-import shutil
-import tempfile
 from copy import deepcopy
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from .models import (
+from .kernel.constants import (
     AFFILIATIONS,
-    ARMY_OWNER_TYPES,
-    Army,
     AUTHORITY_DOMAINS,
     FAMILY_LAW_DEFAULTS,
     FAMILY_LAW_VALUES,
     ISSUE_WEIGHTS,
-    REPUTATION_DIMENSIONS,
-    TITLE_REQUIREMENTS,
     LEGITIMACY_WEIGHTS,
+    REPUTATION_DIMENSIONS,
     SUCCESSOR_RIGHTS,
-    TERRITORY_BUILDING_COSTS,
-    TERRITORY_SPECIALIZATIONS,
+    TITLE_REQUIREMENTS,
     VASSAL_TYPES,
-    WAR_OBJECTIVES,
+)
+from .kernel.persistence import read_json_with_backup, write_json_atomic
+from .l1_social.models import (
     Branch,
     Character,
     Clan,
     Contract,
-    CraftRecipe,
     ElderSeat,
     Faction,
+    Favor,
+    FamilyLink,
     Goal,
-    Memory,
-    MercenaryContract,
     Marriage,
+    Memory,
     Order,
     Party,
     PartyInvitation,
     PartyTask,
-    ProductionBatch,
     PersonalContract,
     PersonalLegacy,
-    Favor,
-    FamilyLink,
     ReputationChange,
-    SocialRole,
     Sect,
-    Shipment,
+    SocialRole,
     TanTu,
+    VassalContract,
+)
+from .l2_simulation.constants import (
+    ARMY_OWNER_TYPES,
+    TERRITORY_BUILDING_COSTS,
+    TERRITORY_SPECIALIZATIONS,
+    WAR_OBJECTIVES,
+)
+from .l2_simulation.models import (
+    Army,
+    CraftRecipe,
+    MercenaryContract,
+    ProductionBatch,
+    Shipment,
     Territory,
     TradeRoute,
-    VassalContract,
     War,
     WorldEvent,
 )
@@ -5282,32 +5286,9 @@ class Simulation:
         return simulation
 
     def save(self, path: str | Path) -> None:
-        target = Path(path)
         payload = json.dumps(self.snapshot(), ensure_ascii=False, indent=2)
-        backup = target.with_name(target.name + ".bak")
-        if target.exists():
-            shutil.copy2(target, backup)
-        descriptor, temporary_name = tempfile.mkstemp(
-            prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
-        )
-        try:
-            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                handle.write(payload)
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary_name, target)
-        finally:
-            if os.path.exists(temporary_name):
-                os.unlink(temporary_name)
+        write_json_atomic(Path(path), payload)
 
     @classmethod
     def load(cls, path: str | Path) -> Simulation:
-        target = Path(path)
-        try:
-            data = json.loads(target.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            backup = target.with_name(target.name + ".bak")
-            if not backup.exists():
-                raise
-            data = json.loads(backup.read_text(encoding="utf-8"))
-        return cls.from_snapshot(data)
+        return cls.from_snapshot(read_json_with_backup(Path(path)))

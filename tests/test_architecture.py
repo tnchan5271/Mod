@@ -1,0 +1,33 @@
+import unittest
+
+import thien_dao.models as compatibility_models
+from thien_dao import l1_social, l2_simulation
+from thien_dao.kernel import constants as kernel_constants
+from thien_dao.l1_social import models as social_models
+from thien_dao.l2_simulation import constants as simulation_constants
+from thien_dao.l2_simulation import models as simulation_models
+
+
+class ArchitectureTest(unittest.TestCase):
+    def test_compatibility_models_are_the_layer_models(self) -> None:
+        self.assertIs(compatibility_models.Character, social_models.Character)
+        self.assertIs(compatibility_models.Marriage, social_models.Marriage)
+        self.assertIs(compatibility_models.War, simulation_models.War)
+        self.assertIs(compatibility_models.Shipment, simulation_models.Shipment)
+
+    def test_layer_packages_export_the_same_models(self) -> None:
+        self.assertIs(l1_social.Character, social_models.Character)
+        self.assertIs(l2_simulation.War, simulation_models.War)
+
+    def test_constants_are_shared_without_copying(self) -> None:
+        self.assertIs(
+            compatibility_models.AFFILIATIONS, kernel_constants.AFFILIATIONS
+        )
+        self.assertIs(
+            compatibility_models.WAR_OBJECTIVES,
+            simulation_constants.WAR_OBJECTIVES,
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
