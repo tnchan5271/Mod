@@ -588,6 +588,63 @@ class SimulationTest(unittest.TestCase):
         with self.assertRaises(KeyError):
             simulation.observe_character("player", "missing")
 
+    def test_gift_and_peace(self) -> None:
+        simulation = self.make_simulation()
+        simulation.sect.treasury = 1000
+        simulation.factions["enemy"] = Faction("enemy", "Enemy Sect")
+        war = simulation.declare_war("enemy")
+        rejected = simulation.sign_peace(war["war_id"])
+        self.assertFalse(rejected["accepted"])
+        self.assertEqual(simulation.wars[war["war_id"]].status, "active")
+        simulation.send_gift("enemy", 200)
+        self.assertEqual(simulation.factions["enemy"].attitude, 20)
+        self.assertEqual(simulation.sect.treasury, 800)
+        accepted = simulation.sign_peace(war["war_id"])
+        self.assertTrue(accepted["accepted"])
+        self.assertEqual(simulation.wars[war["war_id"]].status, "peace")
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("diplomatic_gift", kinds)
+        self.assertIn("peace_rejected", kinds)
+        self.assertIn("war_peace", kinds)
+
+    def test_alliance_requires_attitude_and_blocks_war(self) -> None:
+        simulation = self.make_simulation()
+        simulation.sect.treasury = 1000
+        simulation.factions["enemy"] = Faction("enemy", "Enemy Sect")
+        rejected = simulation.form_alliance("enemy")
+        self.assertFalse(rejected["accepted"])
+        self.assertFalse(simulation.factions["enemy"].allied)
+        simulation.send_gift("enemy", 500)
+        accepted = simulation.form_alliance("enemy")
+        self.assertTrue(accepted["accepted"])
+        self.assertTrue(simulation.factions["enemy"].allied)
+        with self.assertRaises(ValueError):
+            simulation.declare_war("enemy")
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("alliance_rejected", kinds)
+        self.assertIn("alliance_formed", kinds)
+
+    def test_diplomacy_validation(self) -> None:
+        simulation = self.make_simulation()
+        with self.assertRaises(KeyError):
+            simulation.send_gift("missing", 100)
+        simulation.factions["enemy"] = Faction("enemy", "Enemy Sect")
+        with self.assertRaises(ValueError):
+            simulation.send_gift("enemy", 0)
+        with self.assertRaises(ValueError):
+            simulation.send_gift("enemy", -1)
+        simulation.sect.treasury = 0
+        with self.assertRaises(ValueError):
+            simulation.send_gift("enemy", 100)
+        with self.assertRaises(KeyError):
+            simulation.sign_peace("missing")
+        with self.assertRaises(KeyError):
+            simulation.form_alliance("missing")
+        war = simulation.declare_war("enemy")
+        simulation.wars[war["war_id"]].status = "peace"
+        with self.assertRaises(ValueError):
+            simulation.sign_peace(war["war_id"])
+
     def test_seclusion_installs_regent_and_ends_automatically(self) -> None:
         simulation = self.make_simulation()
         simulation.seclude("player", 5)
@@ -620,8 +677,9 @@ class SimulationTest(unittest.TestCase):
         simulation.territories["t1"] = Territory(
             "t1", "Cloud Mountain", "branch_cloud"
         )
-        simulation.factions["enemy"] = Faction("enemy", "Enemy Sect")
-        simulation.declare_war("enemy")
+        simulation.factions["enemy"] = Faction("enemy", "Enemy Sect", attitude=20)
+        war = simulation.declare_war("enemy")
+        simulation.sign_peace(war["war_id"])
         simulation.characters["ly"].secrets = {"real_power": 500}
         simulation.issue_order("player", "tran", "gather_intelligence", "ly", required=5)
         simulation.seclude("player", 3)

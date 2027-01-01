@@ -186,6 +186,8 @@ class Faction:
     name: str
     military: int = 100
     territory_defense: int = 50
+    attitude: int = 0
+    allied: bool = False
 
 
 @dataclass
