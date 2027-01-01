@@ -47,6 +47,27 @@ ISSUE_WEIGHTS = {
     },
 }
 
+SUCCESSOR_RIGHTS = (
+    "chinh_quyen",
+    "dao_thong",
+    "tai_san",
+    "quan_quyen",
+    "huyet_mach",
+    "quan_he_phu_thuoc",
+    "su_mon",
+)
+
+LEGITIMACY_WEIGHTS = {
+    "di_chieu": 3.0,
+    "huyet_thong": 2.0,
+    "su_thua": 2.0,
+    "canh_gioi": 2.0,
+    "cong_lao": 1.0,
+    "truong_lao": 2.0,
+    "tin_vat": 1.0,
+    "chu_ha": 1.0,
+}
+
 
 @dataclass
 class Memory:
@@ -83,6 +104,7 @@ class Character:
     alive: bool = True
     secluded_until: int | None = None
     memories: list[Memory] = field(default_factory=list)
+    legitimacy: dict[str, int] = field(default_factory=dict)
 
     def is_active(self, year: int) -> bool:
         return self.alive and (
@@ -127,3 +149,4 @@ class Sect:
     policies: dict[str, Any] = field(default_factory=dict)
     ledger: list[dict[str, Any]] = field(default_factory=list)
     history: list[dict[str, Any]] = field(default_factory=list)
+    inheritance: dict[str, str] = field(default_factory=dict)

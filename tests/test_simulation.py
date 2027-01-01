@@ -211,6 +211,54 @@ class SimulationTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             simulation.renegotiate_contract("branch_cloud", {"unknown": 1})
 
+    def test_inheritance_can_be_split_across_heirs(self) -> None:
+        simulation = self.make_simulation()
+        result = simulation.assign_inheritance(
+            {"chinh_quyen": "ly", "dao_thong": "tran", "tai_san": "vuong"}
+        )
+        self.assertEqual(result["chinh_quyen"], "ly")
+        self.assertEqual(result["dao_thong"], "tran")
+        self.assertEqual(result["tai_san"], "vuong")
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("inheritance_assigned", kinds)
+        with self.assertRaises(ValueError):
+            simulation.assign_inheritance({"unknown": "ly"})
+
+    def test_succession_can_be_contested(self) -> None:
+        simulation = self.make_simulation()
+        heir = simulation.characters["ly"]
+        heir.legitimacy = {"canh_gioi": 100}
+        result = simulation.succeed("ly")
+        self.assertFalse(result["completed"])
+        self.assertEqual(simulation.sect.master_id, "player")
+        self.assertEqual(heir.grievance, 10)
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("succession_contested", kinds)
+
+    def test_succession_recognizes_legitimate_heir(self) -> None:
+        simulation = self.make_simulation()
+        heir = simulation.characters["ly"]
+        heir.legitimacy = {
+            "di_chieu": 80,
+            "huyet_thong": 80,
+            "su_thua": 80,
+            "canh_gioi": 80,
+            "cong_lao": 80,
+            "truong_lao": 80,
+            "tin_vat": 80,
+            "chu_ha": 80,
+        }
+        result = simulation.succeed("ly")
+        self.assertTrue(result["completed"])
+        self.assertEqual(result["legitimacy"], 80.0)
+        self.assertEqual(result["council_support"], 100.0)
+        self.assertEqual(simulation.sect.master_id, "ly")
+        self.assertEqual(simulation.sect.inheritance["chinh_quyen"], "ly")
+        self.assertEqual(simulation.characters["player"].role, "elder")
+        self.assertEqual(heir.role, "master")
+        kinds = {event["kind"] for event in simulation.sect.history}
+        self.assertIn("succession", kinds)
+
     def test_seclusion_installs_regent_and_ends_automatically(self) -> None:
         simulation = self.make_simulation()
         simulation.seclude("player", 5)

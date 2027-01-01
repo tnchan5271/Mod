@@ -8,6 +8,7 @@ Prototype cho một lớp mod chiến lược tu tiên trên Vạn Kiếp Tu Ti�
 - Lõi vertical slice là mô phỏng Python độc lập với game, chưa kết nối API hoặc sửa save của Vạn Kiếp Tu Tiên.
 - Đã có policy engine, council vote, tribute cap và production reserve; chính sách tác động tới kinh tế và bất mãn.
 - Đã có đàm phán khế ước: NPC chấp nhận hoặc từ chối dựa trên lợi ích và quan hệ.
+- Đã có phân quyền thừa kế, tính chính danh và hội đồng công nhận kế vị.
 - Chưa có cơ chế nào được khẳng định là tương thích với game cho tới khi technical spike hoàn tất.
 
 ## Chạy kiểm tra
@@ -17,6 +18,7 @@ Yêu cầu Python 3.10 trở lên, không cần cài dependency.
 ```bash
 PYTHONPATH=src python3 -m unittest discover -s tests -v
 PYTHONPATH=src python3 examples/vertical_slice.py
+PYTHONPATH=src python3 examples/succession.py
 ```
 
 ## Cấu trúc
@@ -24,10 +26,11 @@ PYTHONPATH=src python3 examples/vertical_slice.py
 ```text
 docs/GDD.md                 Thiết kế gameplay và dữ liệu đề xuất
 docs/TECHNICAL_SPIKE.md     Các giả định cần kiểm chứng với game
-src/thien_dao/models.py     Mô hình nhân vật, tổ chức, khế ước và kho
-src/thien_dao/simulation.py Vòng lặp mô phỏng, quyền lực và lịch sử
+src/thien_dao/models.py     Mô hình nhân vật, tổ chức, khế ước, thừa kế và kho
+src/thien_dao/simulation.py Vòng lặp mô phỏng, quyền lực, chính trị và kế nhiệm
 tests/                      Kiểm tra vertical slice
 examples/vertical_slice.py  Kịch bản bế quan 50 năm
+examples/succession.py      Kịch bản phân quyền thừa kế và kế vị
 ```
 
 ## Nguyên tắc thiết kế

@@ -6,7 +6,17 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from .models import ISSUE_WEIGHTS, Branch, Character, Clan, Contract, Memory, Sect
+from .models import (
+    ISSUE_WEIGHTS,
+    LEGITIMACY_WEIGHTS,
+    SUCCESSOR_RIGHTS,
+    Branch,
+    Character,
+    Clan,
+    Contract,
+    Memory,
+    Sect,
+)
 
 
 def _clamp(value: int, low: int = 0, high: int = 100) -> int:
@@ -252,6 +262,106 @@ class Simulation:
                 "contract_rejected",
                 leader.id,
                 f"{branch.name} rejected contract changes",
+            )
+        return result
+
+    def legitimacy_score(self, character_id: str) -> float:
+        character = self.characters.get(character_id)
+        if character is None:
+            raise KeyError(character_id)
+        total_weight = sum(LEGITIMACY_WEIGHTS.values())
+        return sum(
+            character.legitimacy.get(source, 0) * weight
+            for source, weight in LEGITIMACY_WEIGHTS.items()
+        ) / total_weight
+
+    def assign_inheritance(self, heirs: dict[str, str]) -> dict[str, str]:
+        if not heirs:
+            raise ValueError("Inheritance cannot be empty")
+        unknown = set(heirs) - set(SUCCESSOR_RIGHTS)
+        if unknown:
+            raise ValueError(f"Unknown successor rights: {sorted(unknown)}")
+        for heir_id in heirs.values():
+            heir = self.characters.get(heir_id)
+            if heir is None:
+                raise KeyError(heir_id)
+            if not heir.alive:
+                raise ValueError("Dead characters cannot inherit")
+        self.sect.inheritance.update(heirs)
+        self.record_history(
+            "inheritance_assigned",
+            self.sect.master_id,
+            f"{len(heirs)} inheritance rights assigned",
+        )
+        return dict(self.sect.inheritance)
+
+    def succeed(self, heir_id: str) -> dict[str, Any]:
+        heir = self.characters.get(heir_id)
+        if heir is None:
+            raise KeyError(heir_id)
+        if not heir.alive:
+            raise ValueError("Dead characters cannot succeed")
+        if not heir.is_active(self.year):
+            raise ValueError("Heir is not active")
+        if heir_id == self.sect.master_id:
+            raise ValueError("Heir is already master")
+        legitimacy = self.legitimacy_score(heir_id)
+        voters = [
+            character
+            for character in self.characters.values()
+            if character.is_active(self.year)
+            and character.id != heir_id
+            and character.role in {"elder", "branch_leader"}
+        ]
+        votes: dict[str, str] = {}
+        support_weight = 0.0
+        total_weight = 0.0
+        for voter in sorted(voters, key=lambda character: character.id):
+            weight = max(1.0, self._score(voter, "sect_leadership") / 10)
+            score = (
+                30
+                + legitimacy * 0.5
+                + voter.loyalty.get("sect", 50) * 0.2
+                + heir.legitimacy.get("truong_lao", 0) * 0.2
+            )
+            vote = "support" if score >= 60 else "oppose"
+            votes[voter.id] = vote
+            total_weight += weight
+            if vote == "support":
+                support_weight += weight
+        support = (
+            round(support_weight / total_weight * 100, 1)
+            if total_weight
+            else 0.0
+        )
+        completed = legitimacy >= 50 and support >= 50
+        result = {
+            "completed": completed,
+            "heir_id": heir_id,
+            "legitimacy": round(legitimacy, 1),
+            "council_support": support,
+            "votes": votes,
+        }
+        if completed:
+            previous_master = self.sect.master_id
+            previous_character = self.characters.get(previous_master)
+            if previous_character is not None:
+                previous_character.role = "elder"
+            heir.role = "master"
+            self.sect.master_id = heir_id
+            self.sect.regent_id = None
+            self.sect.inheritance["chinh_quyen"] = heir_id
+            self.record_history(
+                "succession",
+                previous_master,
+                f"{heir.name} succeeded with legitimacy={result['legitimacy']}",
+            )
+        else:
+            heir.grievance = _clamp(heir.grievance + 10)
+            self.record_history(
+                "succession_contested",
+                heir_id,
+                f"{heir.name} succession was contested",
             )
         return result
 
