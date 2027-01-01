@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
 import random
+import shutil
+import tempfile
 from copy import deepcopy
 from dataclasses import asdict
 from pathlib import Path
@@ -54,6 +57,8 @@ from .models import (
     War,
     WorldEvent,
 )
+
+SCHEMA_VERSION = 2
 
 
 def _clamp(value: int, low: int = 0, high: int = 100) -> int:
@@ -2436,6 +2441,21 @@ class Simulation:
                 order.progress += min(remaining, self._order_gain(assignee, order))
             if order.progress < order.required:
                 continue
+            if order.kind == "train_troops":
+                training_cost = max(1, order.required // 10)
+                if self.sect.treasury < training_cost:
+                    order.status = "failed"
+                    self.record_history(
+                        "order_failed",
+                        order.issuer_id,
+                        f"{order.id} lacks training funds",
+                    )
+                    continue
+                self.transact(
+                    -training_cost,
+                    f"Training {assignee.name}",
+                    order.issuer_id,
+                )
             order.status = "completed"
             if order.kind == "train_troops":
                 assignee.power["military"] = (
@@ -2521,7 +2541,8 @@ class Simulation:
                 )
             if territory.specialization == "trade":
                 territory.prosperity = _clamp(territory.prosperity + 2)
-                branch.treasury += 2
+                if branch.inventory.get("herb", 0) > 0 and self.sect.treasury >= 2:
+                    self._sell_branch_goods(branch, {"herb": 1}, 2, leader.id)
             elif territory.specialization == "military":
                 territory.defense = _clamp(territory.defense + 1)
             elif (
@@ -2539,6 +2560,16 @@ class Simulation:
         if self.sect.treasury < amount:
             raise ValueError("Insufficient sect treasury")
         self.transact(-amount, f"Gift to {faction.name}", self.sect.master_id)
+        faction.treasury += amount
+        faction.ledger.append(
+            {
+                "year": self.year,
+                "actor_id": self.sect.master_id,
+                "amount": amount,
+                "balance": faction.treasury,
+                "description": f"Gift from {self.sect.name}",
+            }
+        )
         faction.attitude = _clamp(faction.attitude + max(1, amount // 10))
         self.record_history(
             "diplomatic_gift",
@@ -3595,9 +3626,22 @@ class Simulation:
             war.status = "attacker_won"
             war.defender_losses = max(1, defender_power // 10)
             faction.military = max(0, faction.military - war.defender_losses)
-            war.loot = max(1, defender_power // 20)
+            war.loot = min(max(1, defender_power // 20), faction.treasury)
             self._apply_army_losses(war.army_ids, war.defender_losses)
-            self.transact(war.loot, f"Loot from {faction.name}", self.sect.master_id)
+            if war.loot:
+                faction.treasury -= war.loot
+                faction.ledger.append(
+                    {
+                        "year": self.year,
+                        "actor_id": self.sect.master_id,
+                        "amount": -war.loot,
+                        "balance": faction.treasury,
+                        "description": f"Loot paid to {self.sect.name}",
+                    }
+                )
+                self.transact(
+                    war.loot, f"Loot from {faction.name}", self.sect.master_id
+                )
             self.record_history(
                 "war_won",
                 self.sect.master_id,
@@ -3695,6 +3739,22 @@ class Simulation:
         )
         return route
 
+    def _shipment_source_inventory(self, shipment: Shipment) -> dict[str, int]:
+        if shipment.source_type and shipment.source_id:
+            return self._owner_inventory(shipment.source_type, shipment.source_id)
+        route = self.trade_routes.get(shipment.route_id)
+        if route is None:
+            raise KeyError(shipment.route_id)
+        return self._owner_inventory(route.source_type, route.source_id)
+
+    def _refund_shipment(self, shipment: Shipment) -> None:
+        if shipment.refunded:
+            return
+        inventory = self._shipment_source_inventory(shipment)
+        for item, count in shipment.items.items():
+            inventory[item] = inventory.get(item, 0) + count
+        shipment.refunded = True
+
     def dispatch_shipment(
         self, route_id: str, operator_id: str, items: dict[str, int]
     ) -> Shipment:
@@ -3733,6 +3793,8 @@ class Simulation:
             operator_id=operator_id,
             items=deepcopy(items),
             dispatched_year=self.year,
+            source_type=route.source_type,
+            source_id=route.source_id,
         )
         self.shipments[shipment.id] = shipment
         self.record_history(
@@ -3748,6 +3810,10 @@ class Simulation:
                 continue
             route = self.trade_routes.get(shipment.route_id)
             if route is None:
+                try:
+                    self._refund_shipment(shipment)
+                except (KeyError, ValueError):
+                    continue
                 shipment.status = "failed"
                 continue
             shipment.progress += 1
@@ -3758,6 +3824,10 @@ class Simulation:
                     route.target_type, route.target_id
                 )
             except (KeyError, ValueError):
+                try:
+                    self._refund_shipment(shipment)
+                except (KeyError, ValueError):
+                    continue
                 shipment.status = "failed"
                 continue
             for item, count in shipment.items.items():
@@ -3783,24 +3853,19 @@ class Simulation:
         if shipment.status != "in_transit":
             raise ValueError("Shipment is not in transit")
         route = self.trade_routes.get(shipment.route_id)
-        if route is None:
-            shipment.status = "failed"
-            raise ValueError("Trade route is unavailable")
         try:
-            source_inventory = self._owner_inventory(
-                route.source_type, route.source_id
-            )
+            self._refund_shipment(shipment)
         except (KeyError, ValueError) as error:
-            shipment.status = "failed"
-            raise ValueError("Shipment source is unavailable") from error
-        for item, count in shipment.items.items():
-            source_inventory[item] = source_inventory.get(item, 0) + count
+            raise ValueError(
+                "Shipment source is unavailable; shipment remains in transit"
+            ) from error
         shipment.status = "cancelled"
         shipment.delivered_year = self.year
+        route_name = route.name if route is not None else shipment.route_id
         self.record_history(
             "shipment_cancelled",
             shipment.operator_id,
-            f"{shipment.operator_id} cancelled shipment on {route.name}",
+            f"{shipment.operator_id} cancelled shipment on {route_name}",
         )
         return {"status": shipment.status, "refunded": deepcopy(shipment.items)}
 
@@ -3931,12 +3996,26 @@ class Simulation:
         )
         return batch
 
+    def _refund_production(self, batch: ProductionBatch) -> None:
+        if batch.refunded:
+            return
+        inventory = self._production_inventory(
+            batch.branch_id, batch.character_id
+        )
+        for item, count in batch.consumed.items():
+            inventory[item] = inventory.get(item, 0) + count
+        batch.refunded = True
+
     def update_production(self) -> None:
         for batch in list(self.production_batches.values()):
             if batch.status != "active":
                 continue
             recipe = self.craft_recipes.get(batch.recipe_id)
             if recipe is None:
+                try:
+                    self._refund_production(batch)
+                except (KeyError, ValueError):
+                    continue
                 batch.status = "failed"
                 continue
             operator = self.characters.get(batch.operator_id)
@@ -3946,8 +4025,7 @@ class Simulation:
                 inventory = self._production_inventory(
                     batch.branch_id, batch.character_id
                 )
-            except KeyError:
-                batch.status = "failed"
+            except (KeyError, ValueError):
                 continue
             batch.progress += 1
             required_years = recipe.duration_years * batch.quantity
@@ -3984,14 +4062,11 @@ class Simulation:
         if batch.status != "active":
             raise ValueError("Production batch is not active")
         try:
-            inventory = self._production_inventory(
-                batch.branch_id, batch.character_id
-            )
-        except KeyError as error:
-            batch.status = "failed"
-            raise ValueError("Production owner is unavailable") from error
-        for item, count in batch.consumed.items():
-            inventory[item] = inventory.get(item, 0) + count
+            self._refund_production(batch)
+        except (KeyError, ValueError) as error:
+            raise ValueError(
+                "Production owner is unavailable; batch remains active"
+            ) from error
         batch.status = "cancelled"
         batch.completed_year = self.year
         self.record_history(
@@ -4000,6 +4075,44 @@ class Simulation:
             f"{batch.operator_id} cancelled {batch.recipe_id}",
         )
         return {"status": batch.status, "refunded": deepcopy(batch.consumed)}
+
+    def _sell_branch_goods(
+        self,
+        branch: Branch,
+        items: dict[str, int],
+        price: int,
+        actor_id: str,
+    ) -> None:
+        if not items or not isinstance(price, int) or isinstance(price, bool) or price <= 0:
+            raise ValueError("Branch sale requires items and a positive price")
+        for item, count in items.items():
+            if (
+                not isinstance(item, str)
+                or not item
+                or not isinstance(count, int)
+                or isinstance(count, bool)
+                or count <= 0
+                or branch.inventory.get(item, 0) < count
+            ):
+                raise ValueError(f"Insufficient {item} for branch sale")
+        if self.sect.treasury < price:
+            raise ValueError("Insufficient sect treasury for branch sale")
+        for item, count in items.items():
+            branch.inventory[item] -= count
+            if branch.inventory[item] == 0:
+                del branch.inventory[item]
+            self.sect.inventory[item] = self.sect.inventory.get(item, 0) + count
+        self.transact(-price, f"{branch.name} sold goods", actor_id)
+        branch.treasury += price
+        branch.ledger.append(
+            {
+                "year": self.year,
+                "actor_id": actor_id,
+                "amount": price,
+                "balance": branch.treasury,
+                "description": f"Sale to {self.sect.name}",
+            }
+        )
 
     def produce(self) -> None:
         for branch in self.branches.values():
@@ -4017,18 +4130,22 @@ class Simulation:
                 continue
             reserve = int(self.sect.policies.get("production_reserve", 0))
             available = max(0, branch.inventory["pill"] - reserve)
-            delivered = min(contract.production_obligation, available)
+            delivered = min(
+                contract.production_obligation,
+                available,
+                self.sect.treasury // 2,
+            )
             if delivered <= 0:
                 continue
-            branch.inventory["pill"] -= delivered
-            self.transact(delivered * 2, f"{branch.name} delivered pills", leader.id)
+            self._sell_branch_goods(
+                branch, {"pill": delivered}, delivered * 2, leader.id
+            )
 
     def collect_tribute(self) -> None:
         for branch in self.branches.values():
             leader = self.characters.get(branch.leader_id)
             if leader is None or not leader.is_active(self.year):
                 continue
-            branch.treasury += 10 + leader.administration // 5
             contract = self.contracts.get(branch.id)
             if contract is None:
                 continue
@@ -4038,6 +4155,15 @@ class Simulation:
             if tribute <= 0:
                 continue
             branch.treasury -= tribute
+            branch.ledger.append(
+                {
+                    "year": self.year,
+                    "actor_id": leader.id,
+                    "amount": -tribute,
+                    "balance": branch.treasury,
+                    "description": f"Tribute to {self.sect.name}",
+                }
+            )
             self.transact(tribute, f"{branch.name} paid tribute", leader.id)
 
     def update_politics(self) -> None:
@@ -4631,6 +4757,7 @@ class Simulation:
 
     def snapshot(self) -> dict[str, Any]:
         return {
+            "schema_version": SCHEMA_VERSION,
             "seed": self.seed,
             "year": self.year,
             "sect": asdict(self.sect),
@@ -4739,6 +4866,15 @@ class Simulation:
 
     @classmethod
     def from_snapshot(cls, data: dict[str, Any]) -> Simulation:
+        schema_version = data.get("schema_version", 1)
+        if (
+            not isinstance(schema_version, int)
+            or isinstance(schema_version, bool)
+            or schema_version < 1
+        ):
+            raise ValueError("Invalid snapshot schema version")
+        if schema_version > SCHEMA_VERSION:
+            raise ValueError(f"Unsupported snapshot schema version: {schema_version}")
         simulation = cls(Sect(**data["sect"]), seed=data.get("seed", 1))
         simulation.year = data["year"]
         for character_id, raw in data["characters"].items():
@@ -4861,12 +4997,32 @@ class Simulation:
         return simulation
 
     def save(self, path: str | Path) -> None:
-        Path(path).write_text(
-            json.dumps(self.snapshot(), ensure_ascii=False, indent=2),
-            encoding="utf-8",
+        target = Path(path)
+        payload = json.dumps(self.snapshot(), ensure_ascii=False, indent=2)
+        backup = target.with_name(target.name + ".bak")
+        if target.exists():
+            shutil.copy2(target, backup)
+        descriptor, temporary_name = tempfile.mkstemp(
+            prefix=f".{target.name}.", suffix=".tmp", dir=target.parent
         )
+        try:
+            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+                handle.write(payload)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temporary_name, target)
+        finally:
+            if os.path.exists(temporary_name):
+                os.unlink(temporary_name)
 
     @classmethod
     def load(cls, path: str | Path) -> Simulation:
-        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        target = Path(path)
+        try:
+            data = json.loads(target.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            backup = target.with_name(target.name + ".bak")
+            if not backup.exists():
+                raise
+            data = json.loads(backup.read_text(encoding="utf-8"))
         return cls.from_snapshot(data)

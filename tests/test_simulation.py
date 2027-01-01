@@ -1,6 +1,8 @@
+import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from thien_dao import Branch, Character, Clan, Contract, Faction, Sect, Territory, Simulation
 
@@ -204,6 +206,8 @@ class SimulationTest(unittest.TestCase):
             "family_links",
             "armies",
             "vassal_contracts",
+            "schema_version",
+            "party_sequence",
         ):
             legacy.pop(key, None)
         for raw in legacy["characters"].values():
@@ -226,6 +230,13 @@ class SimulationTest(unittest.TestCase):
         for raw in legacy["factions"].values():
             raw.pop("leader_id", None)
             raw.pop("treasury", None)
+            raw.pop("ledger", None)
+        for raw in legacy.get("shipments", {}).values():
+            raw.pop("source_type", None)
+            raw.pop("source_id", None)
+            raw.pop("refunded", None)
+        for raw in legacy.get("production_batches", {}).values():
+            raw.pop("refunded", None)
         legacy["sect"].pop("inventory", None)
         restored = Simulation.from_snapshot(legacy)
         self.assertEqual(restored.characters["player"].affiliation, "sect")
@@ -241,6 +252,7 @@ class SimulationTest(unittest.TestCase):
         self.assertEqual(restored.armies, {})
         self.assertEqual(restored.vassal_contracts, {})
         self.assertEqual(restored.sect.inventory, {})
+        self.assertEqual(restored.snapshot()["schema_version"], 2)
         self.assertTrue(all(war.army_ids == [] for war in restored.wars.values()))
 
     def test_tan_tu_requires_leaving_existing_organization(self) -> None:
@@ -535,6 +547,58 @@ class SimulationTest(unittest.TestCase):
             loaded = Simulation.load(path)
         self.assertEqual(loaded.snapshot(), simulation.snapshot())
 
+    def test_failed_production_refunds_once(self) -> None:
+        simulation = self.make_simulation()
+        owner = self.add_tan_tu(simulation, "nguyen")
+        owner.inventory = {"herb": 5}
+        owner.crafting = 50
+        simulation.register_recipe(
+            "recovery",
+            "Hồi phục đan",
+            {"herb": 2},
+            {"pill": 1},
+            required_skill=50,
+        )
+        batch = simulation.start_production(
+            "recovery", 1, "nguyen", character_id="nguyen"
+        )
+        self.assertEqual(owner.inventory["herb"], 3)
+        del simulation.craft_recipes["recovery"]
+        simulation.update_production()
+        self.assertEqual(batch.status, "failed")
+        self.assertTrue(batch.refunded)
+        self.assertEqual(owner.inventory["herb"], 5)
+        simulation.update_production()
+        self.assertEqual(owner.inventory["herb"], 5)
+        with self.assertRaises(ValueError):
+            simulation.cancel_production(batch.id)
+
+    def test_production_refund_waits_for_missing_owner(self) -> None:
+        simulation = self.make_simulation()
+        owner = self.add_tan_tu(simulation, "nguyen")
+        owner.inventory = {"herb": 5}
+        owner.crafting = 50
+        simulation.register_recipe(
+            "recovery",
+            "Hồi phục đan",
+            {"herb": 2},
+            {"pill": 1},
+            required_skill=50,
+        )
+        batch = simulation.start_production(
+            "recovery", 1, "nguyen", character_id="nguyen"
+        )
+        del simulation.characters["nguyen"]
+        del simulation.craft_recipes["recovery"]
+        simulation.update_production()
+        self.assertEqual(batch.status, "active")
+        self.assertFalse(batch.refunded)
+        simulation.characters["nguyen"] = owner
+        simulation.update_production()
+        self.assertEqual(batch.status, "failed")
+        self.assertTrue(batch.refunded)
+        self.assertEqual(owner.inventory["herb"], 5)
+
     def test_branch_production_requires_leader_and_cancel_refunds(self) -> None:
         simulation = self.make_simulation()
         self.add_tan_tu(simulation, "nguyen")
@@ -612,6 +676,57 @@ class SimulationTest(unittest.TestCase):
             simulation.save(path)
             loaded = Simulation.load(path)
         self.assertEqual(loaded.snapshot(), simulation.snapshot())
+
+    def test_failed_shipment_refunds_once(self) -> None:
+        simulation = self.make_simulation()
+        sender = self.add_tan_tu(simulation, "nguyen")
+        self.add_tan_tu(simulation, "linh")
+        sender.inventory = {"herb": 5}
+        route = simulation.create_trade_route(
+            "Mountain Road",
+            "character",
+            "nguyen",
+            "character",
+            "linh",
+            transport_years=1,
+        )
+        shipment = simulation.dispatch_shipment(route.id, "nguyen", {"herb": 2})
+        self.assertEqual(sender.inventory["herb"], 3)
+        del simulation.characters["linh"]
+        simulation.update_shipments()
+        self.assertEqual(shipment.status, "failed")
+        self.assertTrue(shipment.refunded)
+        self.assertEqual(sender.inventory["herb"], 5)
+        simulation.update_shipments()
+        self.assertEqual(sender.inventory["herb"], 5)
+        with self.assertRaises(ValueError):
+            simulation.cancel_shipment(shipment.id)
+
+    def test_shipment_cancel_waits_for_missing_source(self) -> None:
+        simulation = self.make_simulation()
+        sender = self.add_tan_tu(simulation, "nguyen")
+        self.add_tan_tu(simulation, "linh")
+        sender.inventory = {"herb": 5}
+        route = simulation.create_trade_route(
+            "Mountain Road",
+            "character",
+            "nguyen",
+            "character",
+            "linh",
+        )
+        shipment = simulation.dispatch_shipment(route.id, "nguyen", {"herb": 2})
+        del simulation.characters["nguyen"]
+        with self.assertRaises(ValueError):
+            simulation.cancel_shipment(shipment.id)
+        self.assertEqual(shipment.status, "in_transit")
+        self.assertFalse(shipment.refunded)
+        simulation.characters["nguyen"] = sender
+        result = simulation.cancel_shipment(shipment.id)
+        self.assertEqual(result["status"], "cancelled")
+        self.assertEqual(result["refunded"], {"herb": 2})
+        self.assertEqual(sender.inventory["herb"], 5)
+        simulation.update_shipments()
+        self.assertEqual(sender.inventory["herb"], 5)
 
     def test_branch_shipment_requires_leader_and_cancel_refunds(self) -> None:
         simulation = self.make_simulation()
@@ -733,13 +848,28 @@ class SimulationTest(unittest.TestCase):
         branch = simulation.branches["branch_alchemy"]
         self.assertEqual(branch.inventory["herb"], 110)
         self.assertEqual(branch.inventory["pill"], 1)
-        self.assertEqual(simulation.sect.treasury, 118)
+        self.assertEqual(simulation.sect.treasury, 82)
+        self.assertEqual(simulation.sect.inventory["pill"], 9)
+        self.assertEqual(
+            simulation.sect.treasury
+            + sum(branch.treasury for branch in simulation.branches.values()),
+            630,
+        )
 
     def test_policy_cap_reduces_tribute(self) -> None:
         simulation = self.make_simulation()
+        before = simulation.sect.treasury + sum(
+            branch.treasury for branch in simulation.branches.values()
+        )
         simulation.set_policy("tribute_rate_cap", 0.1)
         simulation.collect_tribute()
-        self.assertEqual(simulation.sect.treasury, 159)
+        after = simulation.sect.treasury + sum(
+            branch.treasury for branch in simulation.branches.values()
+        )
+        self.assertEqual(after, before)
+        uncapped = self.make_simulation()
+        uncapped.collect_tribute()
+        self.assertLess(simulation.sect.treasury, uncapped.sect.treasury)
 
     def test_production_reserve_keeps_pills(self) -> None:
         simulation = self.make_simulation()
@@ -747,7 +877,13 @@ class SimulationTest(unittest.TestCase):
         simulation.produce()
         branch = simulation.branches["branch_alchemy"]
         self.assertEqual(branch.inventory["pill"], 2)
-        self.assertEqual(simulation.sect.treasury, 112)
+        self.assertEqual(simulation.sect.treasury, 88)
+        self.assertEqual(simulation.sect.inventory["pill"], 6)
+        self.assertEqual(
+            simulation.sect.treasury
+            + sum(branch.treasury for branch in simulation.branches.values()),
+            630,
+        )
 
     def test_council_can_approve_or_reject_policy(self) -> None:
         simulation = self.make_simulation()
@@ -1004,6 +1140,32 @@ class SimulationTest(unittest.TestCase):
         self.assertEqual(order.status, "completed")
         self.assertEqual(simulation.characters["tran"].power["military"], 96)
 
+    def test_training_charges_treasury_and_fails_without_funds(self) -> None:
+        simulation = self.make_simulation()
+        result = simulation.issue_order(
+            "player", "tran", "train_troops", "militia", required=10
+        )
+        self.assertTrue(result["accepted"])
+        for _ in range(3):
+            simulation.update_orders()
+        order = simulation.orders[result["order_id"]]
+        self.assertEqual(order.status, "completed")
+        self.assertEqual(simulation.sect.treasury, 99)
+        self.assertEqual(simulation.characters["tran"].power["military"], 96)
+
+        unfunded = self.make_simulation()
+        unfunded.sect.treasury = 0
+        result = unfunded.issue_order(
+            "player", "tran", "train_troops", "militia", required=10
+        )
+        self.assertTrue(result["accepted"])
+        for _ in range(3):
+            unfunded.update_orders()
+        order = unfunded.orders[result["order_id"]]
+        self.assertEqual(order.status, "failed")
+        self.assertEqual(unfunded.sect.treasury, 0)
+        self.assertEqual(unfunded.characters["tran"].power["military"], 95)
+
     def test_order_can_be_rejected(self) -> None:
         simulation = self.make_simulation()
         ly = simulation.characters["ly"]
@@ -1069,7 +1231,7 @@ class SimulationTest(unittest.TestCase):
         simulation.update_territories()
         branch = simulation.branches["branch_cloud"]
         self.assertEqual(branch.treasury, 202)
-        self.assertEqual(branch.inventory["herb"], 89)
+        self.assertEqual(branch.inventory["herb"], 88)
         self.assertEqual(simulation.territories["t1"].prosperity, 57)
 
     def test_territory_validation(self) -> None:
@@ -1821,6 +1983,40 @@ class SimulationTest(unittest.TestCase):
         simulation.respond_mercenary_contract(contract.id, mercenary.id, "accept")
         result = simulation.fight_war(war_id)
         self.assertLess(result["attacker_power"], 80)
+
+    def test_atomic_save_preserves_original_and_recovers_backup(self) -> None:
+        simulation = self.make_simulation()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "atomic_save.json"
+            simulation.save(path)
+            original = path.read_text(encoding="utf-8")
+            simulation.sect.treasury = 777
+            with mock.patch(
+                "thien_dao.simulation.os.replace",
+                side_effect=OSError("simulated replace failure"),
+            ):
+                with self.assertRaises(OSError):
+                    simulation.save(path)
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+            self.assertTrue(Path(str(path) + ".bak").exists())
+            path.write_text("{broken json", encoding="utf-8")
+            recovered = Simulation.load(path)
+            self.assertEqual(recovered.sect.treasury, 100)
+
+    def test_snapshot_schema_version_and_legacy_defaults(self) -> None:
+        simulation = self.make_simulation()
+        legacy = simulation.snapshot()
+        legacy.pop("schema_version")
+        restored = Simulation.from_snapshot(legacy)
+        self.assertEqual(restored.snapshot()["schema_version"], 2)
+        unsupported = simulation.snapshot()
+        unsupported["schema_version"] = 999
+        with self.assertRaises(ValueError):
+            Simulation.from_snapshot(unsupported)
+        invalid = simulation.snapshot()
+        invalid["schema_version"] = True
+        with self.assertRaises(ValueError):
+            Simulation.from_snapshot(invalid)
 
     def test_json_save_load_round_trip(self) -> None:
         simulation = self.make_simulation()

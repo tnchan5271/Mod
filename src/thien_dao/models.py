@@ -295,6 +295,7 @@ class ProductionBatch:
     completed_year: int | None = None
     consumed: dict[str, int] = field(default_factory=dict)
     produced: dict[str, int] = field(default_factory=dict)
+    refunded: bool = False
 
 
 @dataclass
@@ -318,6 +319,9 @@ class Shipment:
     progress: int = 0
     dispatched_year: int = 0
     delivered_year: int | None = None
+    source_type: str | None = None
+    source_id: str | None = None
+    refunded: bool = False
 
 
 @dataclass
@@ -401,6 +405,7 @@ class Faction:
     allied: bool = False
     leader_id: str | None = None
     treasury: int = 100
+    ledger: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass
