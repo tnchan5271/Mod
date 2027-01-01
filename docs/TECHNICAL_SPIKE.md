@@ -2,7 +2,13 @@
 
 ## Mục tiêu
 
-Xác minh những năng lực tối thiểu trước khi xây thêm module. Tất cả mục dưới đây đang ở trạng thái **chưa kiểm chứng**.
+Xác minh những năng lực tối thiểu trước khi xây thêm module. Tất cả mục dưới đây đang ở trạng thái **chưa kiểm chứng trên game thật**.
+
+## Scaffold P0 đã có
+
+`mod/` là spike Mod API v1 tối thiểu: khai báo `mod.yaml`, đăng ký `main.js`, adapter đọc `run.nhanVat`/`tuiDo`, action `thien_dao:spike` và test Node với mock game.
+
+Spike hiện chỉ chứng minh trong mock: đọc kho, tạo draft thay đổi và giữ state gốc không đổi. Đây chưa phải bằng chứng về định danh NPC, save, chuyển khu vực, bế quan, tua thời gian hoặc tương thích phiên bản game.
 
 | Câu hỏi | Bằng chứng cần có | Phương án nếu không hỗ trợ |
 |---|---|---|
@@ -28,7 +34,7 @@ Xác minh những năng lực tối thiểu trước khi xây thêm module. Tấ
 
 ## Ranh giới prototype hiện tại
 
-Prototype Python chỉ chứng minh vòng lặp thiết kế. Nó không đọc, ghi hoặc sửa game/save thật và không tuyên bố tương thích với Vạn Kiếp Tu Tiên.
+Prototype Python chỉ chứng minh vòng lặp thiết kế. Nó không đọc, ghi hoặc sửa game/save thật và không tuyên bố tương thích với Vạn Kiếp Tu Tiên. Scaffold `mod/` hiện cũng chỉ được kiểm tra bằng Node mock; cần chạy trong game thật trước khi kết luận API hỗ trợ.
 
 ## Definition of done cho spike
 

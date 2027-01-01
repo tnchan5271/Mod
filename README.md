@@ -4,8 +4,9 @@ Prototype cho một lớp mod chiến lược tu tiên trên Vạn Kiếp Tu Ti�
 
 ## Trạng thái hiện tại
 
-- GDD định hướng v0.1 và checklist technical spike đã có trong `docs/`.
+- GDD định hướng v0.1, checklist technical spike và scaffold Mod API v1 đã có trong `docs/` và `mod/`.
 - Lõi vertical slice là mô phỏng Python độc lập với game, chưa kết nối API hoặc sửa save của Vạn Kiếp Tu Tiên.
+- `mod/` chứa spike read-only/draft: đọc nhân vật/kho, tạo draft transaction và đăng ký action `thien_dao:spike`; chưa ghi save thật.
 - Đã có policy engine, council vote, tribute cap và production reserve; chính sách tác động tới kinh tế và bất mãn.
 - Đã có đàm phán khế ước: NPC chấp nhận hoặc từ chối dựa trên lợi ích và quan hệ.
 - Đã có phân quyền thừa kế, tính chính danh và hội đồng công nhận kế vị.
@@ -41,9 +42,25 @@ PYTHONPATH=src python3 examples/lineage.py
 PYTHONPATH=src python3 examples/lifecycle.py
 ```
 
+## Kiểm tra Mod API v1 spike
+
+Yêu cầu Node.js 22 trở lên:
+
+```bash
+cd mod
+npm test
+npm run check
+```
+
+Test dùng mock game; chưa thay thế kiểm chứng trên game/save thật.
+
 ## Cấu trúc
 
 ```text
+mod/mod.yaml                Khai báo Mod API v1
+mod/main.js                 Entry đăng ký mod
+mod/src/core/               Adapter game và technical spike
+mod/test/                   Test Node với mock game
 docs/GDD.md                 Thiết kế gameplay và dữ liệu đề xuất
 docs/TECHNICAL_SPIKE.md     Các giả định cần kiểm chứng với game
 src/thien_dao/models.py     Mô hình nhân vật, tổ chức, khế ước, thừa kế và kho
